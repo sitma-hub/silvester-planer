@@ -37,7 +37,6 @@ const title = ref('')
 const quantity = ref('')
 const note = ref('')
 const selectedMealIds = ref<string[]>([])
-const pickedGame = ref('')
 const seen = ref(false)
 const previousDone = ref<Record<string, number>>({})
 
@@ -49,8 +48,6 @@ const visible = computed(() => items.value.filter((item) => {
   }
   return true
 }))
-
-const games = computed(() => items.value.filter(item => item.category === 'spiele'))
 
 const mealOptions = computed(() =>
   [...meals.value].sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot)),
@@ -207,12 +204,6 @@ async function toggleItemMeal(item: ItemView, mealId: string, checked: boolean) 
   }
 }
 
-function spin() {
-  const list = games.value
-  if (!list.length) return
-  const index = Math.floor(Math.random() * list.length)
-  pickedGame.value = list[index]?.title ?? ''
-}
 </script>
 
 <template>
@@ -264,7 +255,7 @@ function spin() {
               v-for="meal in mealOptions"
               :key="meal.id"
               :model-value="selectedMealIds.includes(meal.id)"
-              @update:model-value="(checked: boolean | 'indeterminate') => toggleFormMeal(meal.id, checked === true)"
+              @update:model-value="checked => toggleFormMeal(meal.id, checked === true)"
               @select.prevent
             >
               {{ mealOptionLabel(meal) }}
@@ -283,15 +274,6 @@ function spin() {
         Hinzufügen
       </Button>
     </form>
-
-    <div v-if="category === 'spiele'" class="flex items-center gap-3">
-      <Button variant="outline" type="button" @click="spin">
-        Spiele-Roulette
-      </Button>
-      <p v-if="pickedGame" class="text-sm">
-        {{ pickedGame }}
-      </p>
-    </div>
 
     <ul class="space-y-2">
       <li
@@ -405,7 +387,7 @@ function spin() {
                     v-for="meal in mealOptions"
                     :key="meal.id"
                     :model-value="item.meals.some(linked => linked.id === meal.id)"
-                    @update:model-value="(checked: boolean | 'indeterminate') => toggleItemMeal(item, meal.id, checked === true)"
+                    @update:model-value="checked => toggleItemMeal(item, meal.id, checked === true)"
                     @select.prevent
                   >
                     {{ mealOptionLabel(meal) }}
