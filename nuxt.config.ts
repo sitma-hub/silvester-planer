@@ -38,6 +38,10 @@ export default defineNuxtConfig({
       path: '~/components/layout',
       pathPrefix: false,
     },
+    {
+      path: '~/components/essen',
+      pathPrefix: false,
+    },
   ],
 
   runtimeConfig: {

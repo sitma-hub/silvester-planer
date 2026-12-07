@@ -1,45 +1,74 @@
 <script setup lang="ts">
-import { api } from '~/lib/api'
+import { Plus } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { formatTripDay, mealSlots, slotLabels, tripDays, type MealSlot, type PublicUser } from '~~/shared/trip'
+import { api } from '~/lib/api'
 import { errorText } from '~/lib/errors'
+import DietNotes from '~/components/essen/DietNotes.vue'
+import MealCard from '~/components/essen/MealCard.vue'
+import MealDetailDialog from '~/components/essen/MealDetailDialog.vue'
+import MealFormDialog from '~/components/essen/MealFormDialog.vue'
+import type { MealCardMeal } from '~/components/essen/MealCard.vue'
+import {
+  formatTripDay,
+  mealSlots,
+  slotLabels,
+  tripDays,
+  type MealSlot,
+  type PublicUser,
+} from '~~/shared/trip'
 
 useHead({ title: 'Essen' })
-
-type Meal = {
-  id: string
-  date: string
-  slot: MealSlot
-  title: string
-  note: string | null
-  createdBy: string | null
-  cooks: PublicUser[]
-  items: { id: string, title: string }[]
-}
+definePageMeta({ wide: true })
 
 const user = useAuthUser()
-const meals = ref<Meal[]>([])
+const meals = ref<MealCardMeal[]>([])
 const members = ref<PublicUser[]>([])
 const trip = ref<{ startDate: string, endDate: string } | null>(null)
-const title = ref('')
-const note = ref('')
-const date = ref('')
-const slot = ref<MealSlot>('abend')
-const ingredient = ref<Record<string, string>>({})
+const loaded = ref(false)
+const pending = ref(new Set<string>())
+const ingredientPending = ref(false)
+const formSaving = ref(false)
+
+const selectedDay = ref('')
+const formOpen = ref(false)
+const detailOpen = ref(false)
+const formDefaults = ref<{ date?: string, slot?: MealSlot }>({})
+const editingMeal = ref<MealCardMeal | null>(null)
+const activeMealId = ref<string | null>(null)
 
 const days = computed(() => trip.value ? tripDays(trip.value.startDate, trip.value.endDate) : [])
 const diets = computed(() => members.value.filter(member => member.dietNotes))
+const todayIso = computed(() => new Date().toISOString().slice(0, 10))
+const activeMeal = computed(() => meals.value.find(meal => meal.id === activeMealId.value) ?? null)
+
+const statusLine = computed(() => {
+  const total = meals.value.length
+  if (total === 0) return 'Noch nichts geplant'
+  const withoutCook = meals.value.filter(meal => meal.cooks.length === 0).length
+  const mealPart = total === 1 ? '1 Mahlzeit' : `${total} Mahlzeiten`
+  if (withoutCook === 0) return mealPart
+  const cookPart = withoutCook === 1 ? '1 ohne Koch' : `${withoutCook} ohne Koch`
+  return `${mealPart} · ${cookPart}`
+})
 
 async function load() {
-  const [mealRows, memberRows, tripRow] = await Promise.all([
-    api<Meal[]>('/api/meals'),
-    api<PublicUser[]>('/api/members'),
-    api<{ startDate: string, endDate: string }>('/api/trip'),
-  ])
-  meals.value = mealRows
-  members.value = memberRows
-  trip.value = tripRow
-  if (!date.value && tripRow.startDate) date.value = tripRow.startDate
+  try {
+    const [mealRows, memberRows, tripRow] = await Promise.all([
+      api<MealCardMeal[]>('/api/meals'),
+      api<PublicUser[]>('/api/members'),
+      api<{ startDate: string, endDate: string }>('/api/trip'),
+    ])
+    meals.value = mealRows
+    members.value = memberRows
+    trip.value = tripRow
+    if (!selectedDay.value) {
+      const list = tripDays(tripRow.startDate, tripRow.endDate)
+      selectedDay.value = list.includes(todayIso.value) ? todayIso.value : (list[0] ?? '')
+    }
+  }
+  finally {
+    loaded.value = true
+  }
 }
 
 useLiveRefresh(load)
@@ -48,145 +77,363 @@ function mealsFor(day: string, mealSlot: MealSlot) {
   return meals.value.filter(meal => meal.date === day && meal.slot === mealSlot)
 }
 
-function cooking(meal: Meal) {
+function dayHasMeals(day: string) {
+  return meals.value.some(meal => meal.date === day)
+}
+
+function cooking(meal: MealCardMeal) {
   return meal.cooks.some(cook => cook.id === user.value?.id)
 }
 
-async function run(action: () => Promise<Meal[]>) {
+function isPending(id: string) {
+  return pending.value.has(id)
+}
+
+function setPending(id: string, value: boolean) {
+  const next = new Set(pending.value)
+  if (value) next.add(id)
+  else next.delete(id)
+  pending.value = next
+}
+
+async function run(action: () => Promise<MealCardMeal[]>, mealId?: string) {
+  if (mealId) setPending(mealId, true)
   try {
     meals.value = await action()
   }
   catch (error) {
     toast.error(errorText(error))
   }
+  finally {
+    if (mealId) setPending(mealId, false)
+  }
 }
 
-function toggleCook(meal: Meal) {
+async function openCreate(date?: string, slot?: MealSlot) {
+  editingMeal.value = null
+  formDefaults.value = {
+    date: date || selectedDay.value || days.value[0],
+    slot: slot || 'abend',
+  }
+  if (formOpen.value) formOpen.value = false
+  await nextTick()
+  formOpen.value = true
+}
+
+function openDetail(meal: MealCardMeal) {
+  activeMealId.value = meal.id
+  detailOpen.value = true
+}
+
+async function openEdit() {
+  if (!activeMeal.value) return
+  editingMeal.value = activeMeal.value
+  formDefaults.value = {}
+  if (formOpen.value) formOpen.value = false
+  await nextTick()
+  formOpen.value = true
+}
+
+function toggleCook(meal: MealCardMeal) {
   const url = `/api/meals/${meal.id}/cook`
-  return run(() => api<Meal[]>(url, { method: 'POST', body: { join: !cooking(meal) } }))
+  return run(
+    () => api<MealCardMeal[]>(url, { method: 'POST', body: { join: !cooking(meal) } }),
+    meal.id,
+  )
 }
 
-function removeMeal(id: string) {
-  const url = `/api/meals/${id}`
-  return run(() => api<Meal[]>(url, { method: 'DELETE' }))
-}
-
-async function addMeal() {
-  await run(() => api<Meal[]>('/api/meals', {
-    method: 'POST',
-    body: { date: date.value, slot: slot.value, title: title.value, note: note.value || null },
-  }))
-  title.value = ''
-  note.value = ''
-}
-
-async function addIngredient(mealId: string) {
-  const value = ingredient.value[mealId]?.trim()
-  if (!value) return
+async function createMeal(payload: { date: string, slot: MealSlot, title: string, note: string | null }) {
+  formSaving.value = true
   try {
-    await api('/api/items', {
+    meals.value = await api<MealCardMeal[]>('/api/meals', {
       method: 'POST',
-      body: { category: 'essen', title: value, mealId, scope: 'gruppe' },
+      body: payload,
     })
-    ingredient.value[mealId] = ''
-    meals.value = await api<Meal[]>('/api/meals')
+    formOpen.value = false
+    toast.success('Mahlzeit geplant')
   }
   catch (error) {
     toast.error(errorText(error))
   }
+  finally {
+    formSaving.value = false
+  }
+}
+
+async function updateMeal(payload: { id: string, date: string, slot: MealSlot, title: string, note: string | null }) {
+  formSaving.value = true
+  try {
+    meals.value = await api<MealCardMeal[]>(`/api/meals/${payload.id}`, {
+      method: 'PATCH',
+      body: {
+        date: payload.date,
+        slot: payload.slot,
+        title: payload.title,
+        note: payload.note,
+      },
+    })
+    formOpen.value = false
+    editingMeal.value = null
+    toast.success('Gespeichert')
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
+  finally {
+    formSaving.value = false
+  }
+}
+
+async function removeMeal() {
+  if (!activeMeal.value) return
+  const id = activeMeal.value.id
+  await run(() => api<MealCardMeal[]>(`/api/meals/${id}`, { method: 'DELETE' }), id)
+  detailOpen.value = false
+  activeMealId.value = null
+}
+
+async function addIngredient(title: string) {
+  if (!activeMeal.value) return
+  ingredientPending.value = true
+  try {
+    await api('/api/items', {
+      method: 'POST',
+      body: {
+        category: 'essen',
+        title,
+        mealId: activeMeal.value.id,
+        scope: 'gruppe',
+      },
+    })
+    meals.value = await api<MealCardMeal[]>('/api/meals')
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
+  finally {
+    ingredientPending.value = false
+  }
+}
+
+async function removeIngredient(id: string) {
+  ingredientPending.value = true
+  try {
+    await api(`/api/items/${id}`, { method: 'DELETE' })
+    meals.value = await api<MealCardMeal[]>('/api/meals')
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
+  finally {
+    ingredientPending.value = false
+  }
+}
+
+function dayChipLabel(day: string) {
+  const date = new Date(`${day}T00:00:00Z`)
+  const weekday = new Intl.DateTimeFormat('de-DE', { weekday: 'short', timeZone: 'UTC' }).format(date)
+  const dayNum = new Intl.DateTimeFormat('de-DE', { day: 'numeric', timeZone: 'UTC' }).format(date)
+  return { weekday, dayNum }
+}
+
+function addSlotLabel(day: string, slot: MealSlot) {
+  return `Mahlzeit planen: ${formatTripDay(day)}, ${slotLabels[slot]}`
 }
 </script>
 
 <template>
   <div class="space-y-5">
-    <h1 class="font-heading text-3xl">
-      Essen
-    </h1>
-    <p v-if="diets.length" class="text-sm text-muted-foreground">
-      <span v-for="member in diets" :key="member.id" class="mr-3">
-        {{ member.displayName }}: {{ member.dietNotes }}
-      </span>
-    </p>
-
-    <form class="grid gap-2 rounded-lg border p-3 sm:grid-cols-2" @submit.prevent="addMeal">
-      <Input v-model="title" required maxlength="160" placeholder="Gericht" class="sm:col-span-2" />
-      <select v-model="date" class="h-8 rounded-lg border bg-transparent px-2 text-sm text-foreground dark:bg-input/30">
-        <option v-for="day in days" :key="day" :value="day">
-          {{ formatTripDay(day) }}
-        </option>
-      </select>
-      <select v-model="slot" class="h-8 rounded-lg border bg-transparent px-2 text-sm text-foreground dark:bg-input/30">
-        <option v-for="id in mealSlots" :key="id" :value="id">
-          {{ slotLabels[id] }}
-        </option>
-      </select>
-      <Input v-model="note" maxlength="500" placeholder="Notiz" class="sm:col-span-2" />
-      <Button type="submit" class="sm:col-span-2">
-        Mahlzeit hinzufügen
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div>
+        <h1 class="font-heading text-3xl">
+          Essen
+        </h1>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {{ loaded ? statusLine : 'Lädt …' }}
+        </p>
+      </div>
+      <Button
+        type="button"
+        class="w-full sm:w-auto"
+        @click="openCreate()"
+      >
+        <Plus />
+        Mahlzeit planen
       </Button>
-    </form>
-
-    <div class="flex gap-3 overflow-x-auto pb-2">
-      <section v-for="day in days" :key="day" class="w-72 shrink-0 space-y-3">
-        <h2 class="font-heading text-xl">
-          {{ formatTripDay(day) }}
-        </h2>
-        <div v-for="id in mealSlots" :key="id" class="space-y-2">
-          <p class="font-mono-label text-muted-foreground">
-            {{ slotLabels[id] }}
-          </p>
-          <article v-for="meal in mealsFor(day, id)" :key="meal.id" class="rounded-lg border p-3 text-sm">
-            <p class="font-medium">
-              {{ meal.title }}
-            </p>
-            <p v-if="meal.note" class="text-muted-foreground">
-              {{ meal.note }}
-            </p>
-            <div class="mt-2 flex flex-wrap gap-1">
-              <PersonBadge
-                v-for="cook in meal.cooks"
-                :key="cook.id"
-                small
-                :emoji="cook.avatarEmoji"
-                :name="cook.displayName"
-              />
-            </div>
-            <ul class="mt-2 space-y-1 text-muted-foreground">
-              <li v-for="item in meal.items" :key="item.id">
-                {{ item.title }}
-              </li>
-            </ul>
-            <form class="mt-2 flex gap-2" @submit.prevent="addIngredient(meal.id)">
-              <Input v-model="ingredient[meal.id]" maxlength="160" placeholder="Zutat" />
-              <Button size="sm" type="submit" variant="outline">
-                Plus
-              </Button>
-            </form>
-            <div class="mt-2 flex gap-2">
-              <Button
-                size="sm"
-                :variant="cooking(meal) ? 'outline' : 'default'"
-                type="button"
-                @click="toggleCook(meal)"
-              >
-                {{ cooking(meal) ? 'Nicht mehr kochen' : 'Ich koche' }}
-              </Button>
-              <Button
-                v-if="user?.isAdmin || meal.createdBy === user?.id"
-                size="sm"
-                variant="destructive"
-                type="button"
-                @click="removeMeal(meal.id)"
-              >
-                Löschen
-              </Button>
-            </div>
-          </article>
-        </div>
-      </section>
     </div>
-    <p v-if="meals.length === 0" class="text-sm text-muted-foreground">
-      Noch keine Mahlzeiten.
-    </p>
+
+    <DietNotes :members="diets" />
+
+    <div
+      v-if="days.length"
+      class="sticky top-14 z-10 -mx-4 border-b bg-background/95 px-4 py-2 backdrop-blur lg:hidden"
+    >
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button
+          v-for="day in days"
+          :key="day"
+          type="button"
+          class="relative flex min-h-10 shrink-0 flex-col items-center justify-center rounded-md border px-3 py-1.5 text-xs transition-colors"
+          :class="selectedDay === day
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-border bg-background text-muted-foreground hover:bg-muted'"
+          @click="selectedDay = day"
+        >
+          <span class="font-medium">{{ dayChipLabel(day).weekday }}</span>
+          <span>{{ dayChipLabel(day).dayNum }}</span>
+          <span
+            v-if="dayHasMeals(day)"
+            class="absolute top-1 right-1 size-1.5 rounded-full"
+            :class="selectedDay === day ? 'bg-primary-foreground' : 'bg-primary'"
+          />
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="!loaded"
+      class="space-y-4"
+    >
+      <div
+        class="hidden gap-3 lg:grid"
+        style="grid-template-columns: 7rem repeat(4, minmax(11rem, 1fr))"
+      >
+        <div
+          v-for="n in 20"
+          :key="n"
+          class="h-24 animate-pulse rounded-lg bg-muted"
+        />
+      </div>
+      <div class="space-y-3 lg:hidden">
+        <div
+          v-for="n in 4"
+          :key="n"
+          class="h-28 animate-pulse rounded-lg bg-muted"
+        />
+      </div>
+    </div>
+
+    <template v-else>
+      <div
+        v-if="days.length"
+        class="hidden overflow-x-auto lg:block"
+      >
+        <div
+          class="min-w-max"
+          :style="{
+            display: 'grid',
+            gridTemplateColumns: `7rem repeat(${days.length}, minmax(11rem, 1fr))`,
+            gap: '0.75rem',
+          }"
+        >
+          <div class="sticky left-0 z-[1] bg-background" />
+          <div
+            v-for="day in days"
+            :key="`head-${day}`"
+            class="rounded-md px-2 py-1.5 text-center"
+            :class="day === todayIso ? 'bg-accent' : ''"
+          >
+            <p class="font-heading text-lg leading-tight">
+              {{ formatTripDay(day) }}
+            </p>
+          </div>
+
+          <template
+            v-for="slot in mealSlots"
+            :key="slot"
+          >
+            <div class="sticky left-0 z-[1] flex items-start bg-background pt-2">
+              <p class="font-mono-label text-muted-foreground">
+                {{ slotLabels[slot] }}
+              </p>
+            </div>
+            <div
+              v-for="day in days"
+              :key="`${day}-${slot}`"
+              class="flex min-h-28 flex-col gap-2 rounded-lg p-1"
+              :class="day === todayIso ? 'bg-accent/40' : ''"
+            >
+              <MealCard
+                v-for="meal in mealsFor(day, slot)"
+                :key="meal.id"
+                :meal="meal"
+                :cooking="cooking(meal)"
+                :pending="isPending(meal.id)"
+                @open="openDetail(meal)"
+                @toggle-cook="toggleCook(meal)"
+              />
+              <button
+                type="button"
+                class="flex items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                :class="mealsFor(day, slot).length ? 'min-h-9' : 'min-h-24 flex-1'"
+                :aria-label="addSlotLabel(day, slot)"
+                @click="openCreate(day, slot)"
+              >
+                <Plus class="size-4" />
+                <span v-if="!mealsFor(day, slot).length">Planen</span>
+              </button>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div
+        v-if="selectedDay"
+        class="space-y-5 lg:hidden"
+      >
+        <section
+          v-for="slot in mealSlots"
+          :key="slot"
+          class="space-y-2"
+        >
+          <p class="font-mono-label text-muted-foreground">
+            {{ slotLabels[slot] }}
+          </p>
+          <MealCard
+            v-for="meal in mealsFor(selectedDay, slot)"
+            :key="meal.id"
+            :meal="meal"
+            :cooking="cooking(meal)"
+            :pending="isPending(meal.id)"
+            @open="openDetail(meal)"
+            @toggle-cook="toggleCook(meal)"
+          />
+          <button
+            type="button"
+            class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            :aria-label="addSlotLabel(selectedDay, slot)"
+            @click="openCreate(selectedDay, slot)"
+          >
+            <Plus class="size-4" />
+            {{ slotLabels[slot] }} planen
+          </button>
+        </section>
+      </div>
+
+    </template>
+
+    <MealFormDialog
+      v-model:open="formOpen"
+      :days="days"
+      :defaults="formDefaults"
+      :meal="editingMeal"
+      :saving="formSaving"
+      @create="createMeal"
+      @update="updateMeal"
+    />
+
+    <MealDetailDialog
+      v-model:open="detailOpen"
+      :meal="activeMeal"
+      :user="user"
+      :cooking="activeMeal ? cooking(activeMeal) : false"
+      :pending="activeMeal ? isPending(activeMeal.id) : false"
+      :ingredient-pending="ingredientPending"
+      @toggle-cook="activeMeal && toggleCook(activeMeal)"
+      @add-ingredient="addIngredient"
+      @remove-ingredient="removeIngredient"
+      @edit="openEdit"
+      @remove="removeMeal"
+    />
   </div>
 </template>

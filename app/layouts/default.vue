@@ -63,7 +63,10 @@ async function logout() {
         </div>
       </div>
     </header>
-    <main class="mx-auto max-w-5xl px-4 py-6">
+    <main
+      class="mx-auto px-4 py-6"
+      :class="route.meta.wide ? 'max-w-7xl' : 'max-w-5xl'"
+    >
       <slot />
     </main>
     <nav class="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
