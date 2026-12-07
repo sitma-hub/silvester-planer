@@ -1,0 +1,40 @@
+# Production stack — app binds localhost only for reverse proxy.
+# Requires .env with POSTGRES_* and DATABASE_URL (see .env.production.example).
+
+services:
+  db:
+    container_name: silvester-planer-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  app:
+    container_name: silvester-planer-app
+    restart: unless-stopped
+    ports: !override
+      - '127.0.0.1:3002:3000'
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    networks:
+      - internal
+
+  migrate:
+    profiles:
+      - migrate
+    container_name: silvester-planer-migrate
+    env_file:
+      - .env
+
+networks:
+  internal:
+    name: silvester-planer-internal
+
+volumes:
+  postgres_data:
+    name: silvester-planer-postgres

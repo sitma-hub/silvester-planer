@@ -1,0 +1,30 @@
+services:
+  db:
+    ports:
+      - '${DEV_DB_PORT:-5434}:5432'
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports: !override
+      - '${DEV_APP_PORT:-3020}:3000'
+    environment:
+      NODE_ENV: development
+      CHOKIDAR_USEPOLLING: 'true'
+      NUXT_HOST: 0.0.0.0
+      NUXT_PORT: 3000
+      DEV_APP_PORT: ${DEV_APP_PORT:-3020}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-silvester}:${POSTGRES_PASSWORD:-silvester}@db:5432/${POSTGRES_DB:-silvester}
+      NUXT_DATABASE_URL: postgresql://${POSTGRES_USER:-silvester}:${POSTGRES_PASSWORD:-silvester}@db:5432/${POSTGRES_DB:-silvester}
+      NUXT_PUBLIC_APP_URL: http://localhost:${DEV_APP_PORT:-3020}
+      NUXT_SESSION_SECRET_PEPPER: ${NUXT_SESSION_SECRET_PEPPER:-}
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: ['./scripts/docker-dev-entrypoint.sh']
+
+volumes:
+  postgres_dev_data:

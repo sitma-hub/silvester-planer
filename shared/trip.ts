@@ -1,0 +1,139 @@
+export const itemCategories = ['essen', 'getraenke', 'spiele', 'haushalt', 'sonstiges'] as const
+export type ItemCategory = typeof itemCategories[number]
+
+export const itemScopes = ['gruppe', 'jeder'] as const
+export type ItemScope = typeof itemScopes[number]
+
+export const itemStatuses = ['offen', 'zugesagt', 'erledigt', 'vorhanden'] as const
+export type ItemStatus = typeof itemStatuses[number]
+
+export const mealSlots = ['fruehstueck', 'mittag', 'abend', 'snack'] as const
+export type MealSlot = typeof mealSlots[number]
+
+export const categoryLabels: Record<ItemCategory, string> = {
+  essen: 'Essen',
+  getraenke: 'Getränke',
+  spiele: 'Spiele',
+  haushalt: 'Haushalt',
+  sonstiges: 'Sonstiges',
+}
+
+export const slotLabels: Record<MealSlot, string> = {
+  fruehstueck: 'Frühstück',
+  mittag: 'Mittag',
+  abend: 'Abend',
+  snack: 'Snack',
+}
+
+export const statusLabels: Record<ItemStatus, string> = {
+  offen: 'Offen',
+  zugesagt: 'Zugesagt',
+  erledigt: 'Erledigt',
+  vorhanden: 'Schon da',
+}
+
+export const avatarEmojis = ['😀', '😎', '🥳', '🦊', '🐻', '🐼', '🐧', '🐸', '🌟', '🔥', '🎄', '🥂'] as const
+
+export type PublicUser = {
+  id: string
+  displayName: string
+  avatarEmoji: string
+  dietNotes: string | null
+  isAdmin: boolean
+}
+
+export type ItemCheckRef = {
+  itemId: string
+  userId: string
+}
+
+export type ItemView = {
+  id: string
+  category: ItemCategory
+  title: string
+  quantity: string | null
+  note: string | null
+  scope: ItemScope
+  status: ItemStatus
+  mealId: string | null
+  claimedBy: PublicUser | null
+  createdBy: PublicUser | null
+  checkedByMe: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export function isItemDone(item: Pick<ItemView, 'status' | 'scope' | 'claimedBy' | 'checkedByMe'>): boolean {
+  if (item.status === 'vorhanden' || item.status === 'erledigt') return true
+  if (item.scope === 'gruppe') return item.status === 'zugesagt' || !!item.claimedBy
+  return item.checkedByMe
+}
+
+export function tripDays(start: string, end: string): string[] {
+  const days: string[] = []
+  const cursor = new Date(`${start}T00:00:00Z`)
+  const last = new Date(`${end}T00:00:00Z`)
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(last.getTime()) || last <= cursor) {
+    return [start]
+  }
+  while (cursor < last && days.length < 21) {
+    days.push(cursor.toISOString().slice(0, 10))
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+  }
+  return days
+}
+
+export function formatTripDay(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00Z`)
+  return new Intl.DateTimeFormat('de-DE', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(date)
+}
+
+export function berlinToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+/** Wall-clock time in Europe/Berlin as a UTC Date. December dates use CET (UTC+1). */
+export function berlinDateTime(isoDate: string, time: string | null): Date {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time ?? '')
+  const hours = (match?.[1] ?? '15').padStart(2, '0')
+  const minutes = match?.[2] ?? '00'
+  const utcGuess = new Date(`${isoDate}T${hours}:${minutes}:00Z`)
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Europe/Berlin',
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(utcGuess).map(part => [part.type, part.value]),
+  )
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  )
+  return new Date(utcGuess.getTime() - (asUtc - utcGuess.getTime()))
+}
+
+export function berlinNewYearMidnight(now = new Date()): Date | null {
+  const today = berlinToday(now)
+  if (!today.endsWith('-12-31')) return null
+  const year = Number(today.slice(0, 4))
+  return berlinDateTime(`${year + 1}-01-01`, '00:00')
+}

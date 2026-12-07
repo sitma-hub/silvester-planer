@@ -1,0 +1,38 @@
+# Nuxt dev/build outputs
+.output
+.data
+.nuxt
+.nitro
+.cache
+dist
+*.tsbuildinfo
+
+# Node dependencies
+node_modules
+
+# Logs
+logs
+*.log
+
+# Misc
+.DS_Store
+.fleet
+.idea
+
+# Local env files
+.env
+.env.*
+!.env.example
+!.env.staging.example
+!.env.production.example
+
+# pnpm
+.pnpm-store
+
+# Agent skills (local tooling, not part of the site)
+.agents/
+skills-lock.json
+.hallmark/
+
+# Database dumps from make prod-backup
+backups/

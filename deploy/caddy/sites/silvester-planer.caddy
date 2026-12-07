@@ -1,0 +1,12 @@
+# Example site for the existing VPS Caddy.
+# Replace the hostname, then include this file from the host Caddyfile.
+# The app listens on 127.0.0.1:3002.
+
+planer.example.com {
+	reverse_proxy 127.0.0.1:3002
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+}

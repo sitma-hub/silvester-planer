@@ -1,0 +1,10 @@
+# Host Caddy fragment. Not loaded automatically.
+# The existing CrowdSec engine on the VPS can stay. Add a site block that
+# proxies this app and, if the bouncer is already installed, keep the
+# crowdsec directive in the route.
+#
+#   planer.example.com {
+#     reverse_proxy 127.0.0.1:3002
+#   }
+#
+# See deploy/caddy/sites/silvester-planer.caddy.
