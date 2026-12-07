@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { avatarEmojis, itemCategories, itemScopes, mealSlots } from '../../shared/trip'
+import { avatarEmojis, itemCategories, mealSlots } from '../../shared/trip'
 import { INVITE_CODE_ALPHABET, normalizeInviteCode } from './token'
 
 export const displayNameSchema = z.string().trim().min(2).max(24).regex(/^[\p{L}\p{N} ._-]+$/u)
@@ -35,16 +35,15 @@ export const itemSchema = z.object({
   title: z.string().trim().min(1).max(160),
   quantity: z.string().trim().max(40).nullable().optional(),
   note: z.string().trim().max(500).nullable().optional(),
-  scope: z.enum(itemScopes).optional(),
-  mealId: z.uuid().nullable().optional(),
+  mealIds: z.array(z.uuid()).max(50).optional(),
 })
 
-export const itemPatchSchema = itemSchema.partial().extend({
+export const itemPatchSchema = itemSchema.omit({ mealIds: true }).partial().extend({
   status: z.enum(['offen', 'erledigt', 'vorhanden']).optional(),
 }).refine(value => Object.keys(value).length > 0)
 
-export const checkSchema = z.object({
-  checked: z.boolean(),
+export const mealItemLinkSchema = z.object({
+  itemId: z.uuid(),
 })
 
 export const mealSchema = z.object({

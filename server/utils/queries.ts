@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm'
-import type { ItemCategory, ItemView, MealSlot, PublicUser } from '../../shared/trip'
-import { itemChecks, items, mealCooks, meals, pollOptions, pollVotes, polls, tripInfo, users } from '../db/schema'
+import type { ItemCategory, ItemMealRef, ItemView, MealSlot, PublicUser } from '../../shared/trip'
+import { itemMeals, items, mealCooks, meals, pollOptions, pollVotes, polls, tripInfo, users } from '../db/schema'
 import { useDb } from './db'
 import { toPublicUser } from './session'
 
@@ -22,25 +22,37 @@ async function loadUsers(db: Db, ids: Array<string | null>) {
   return userMap(rows)
 }
 
-export async function listItemsForUser(db: Db, userId: string): Promise<ItemView[]> {
+export async function listItemsForUser(db: Db, _userId: string): Promise<ItemView[]> {
   const rows = await db.select().from(items).orderBy(asc(items.createdAt))
-  const checks = await db.select().from(itemChecks)
+  const linkRows = await db.select().from(itemMeals)
+  const mealRows = await db.select({
+    id: meals.id,
+    title: meals.title,
+    date: meals.date,
+    slot: meals.slot,
+  }).from(meals)
+  const mealById = new Map(mealRows.map(meal => [meal.id, meal]))
   const people = await loadUsers(db, rows.flatMap(row => [row.claimedBy, row.createdBy]))
-  return rows.map(row => ({
-    id: row.id,
-    category: row.category,
-    title: row.title,
-    quantity: row.quantity,
-    note: row.note,
-    scope: row.scope,
-    status: row.status,
-    mealId: row.mealId,
-    claimedBy: row.claimedBy ? people.get(row.claimedBy) ?? null : null,
-    createdBy: row.createdBy ? people.get(row.createdBy) ?? null : null,
-    checkedByMe: checks.some(check => check.itemId === row.id && check.userId === userId),
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  }))
+  return rows.map(row => {
+    const itemMealsList: ItemMealRef[] = linkRows
+      .filter(link => link.itemId === row.id)
+      .map(link => mealById.get(link.mealId))
+      .filter((meal): meal is ItemMealRef => !!meal)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.slot.localeCompare(b.slot) || a.title.localeCompare(b.title))
+    return {
+      id: row.id,
+      category: row.category,
+      title: row.title,
+      quantity: row.quantity,
+      note: row.note,
+      status: row.status,
+      meals: itemMealsList,
+      claimedBy: row.claimedBy ? people.get(row.claimedBy) ?? null : null,
+      createdBy: row.createdBy ? people.get(row.createdBy) ?? null : null,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    }
+  })
 }
 
 export type MealView = {
@@ -70,7 +82,7 @@ export async function listMeals(db: Db, userId: string): Promise<MealView[]> {
       .filter(row => row.mealId === meal.id)
       .map(row => people.get(row.userId))
       .filter((user): user is PublicUser => !!user),
-    items: itemViews.filter(item => item.mealId === meal.id),
+    items: itemViews.filter(item => item.meals.some(linked => linked.id === meal.id)),
   }))
 }
 

@@ -16,7 +16,6 @@ export default defineEventHandler(async (event) => {
     updatedAt: new Date(),
   }).where(and(
     eq(items.id, id),
-    eq(items.scope, 'gruppe'),
     isNull(items.claimedBy),
     ne(items.status, 'vorhanden'),
   )).returning()

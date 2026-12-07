@@ -13,6 +13,7 @@ import {
   mealSlots,
   slotLabels,
   tripDays,
+  type ItemView,
   type MealSlot,
   type PublicUser,
 } from '~~/shared/trip'
@@ -20,8 +21,11 @@ import {
 useHead({ title: 'Essen' })
 definePageMeta({ wide: true })
 
+const route = useRoute()
+const router = useRouter()
 const user = useAuthUser()
 const meals = ref<MealCardMeal[]>([])
+const catalog = ref<ItemView[]>([])
 const members = ref<PublicUser[]>([])
 const trip = ref<{ startDate: string, endDate: string } | null>(null)
 const loaded = ref(false)
@@ -51,20 +55,28 @@ const statusLine = computed(() => {
   return `${mealPart} · ${cookPart}`
 })
 
+async function refreshCatalog() {
+  const itemRows = await api<ItemView[]>('/api/items')
+  catalog.value = itemRows.filter(item => item.category === 'essen')
+}
+
 async function load() {
   try {
-    const [mealRows, memberRows, tripRow] = await Promise.all([
+    const [mealRows, memberRows, tripRow, itemRows] = await Promise.all([
       api<MealCardMeal[]>('/api/meals'),
       api<PublicUser[]>('/api/members'),
       api<{ startDate: string, endDate: string }>('/api/trip'),
+      api<ItemView[]>('/api/items'),
     ])
     meals.value = mealRows
     members.value = memberRows
     trip.value = tripRow
+    catalog.value = itemRows.filter(item => item.category === 'essen')
     if (!selectedDay.value) {
       const list = tripDays(tripRow.startDate, tripRow.endDate)
       selectedDay.value = list.includes(todayIso.value) ? todayIso.value : (list[0] ?? '')
     }
+    openQueryMeal()
   }
   finally {
     loaded.value = true
@@ -124,6 +136,21 @@ function openDetail(meal: MealCardMeal) {
   activeMealId.value = meal.id
   detailOpen.value = true
 }
+
+function openQueryMeal() {
+  const raw = route.query.meal
+  const mealId = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw[0] : null
+  if (!mealId) return
+  const meal = meals.value.find(row => row.id === mealId)
+  if (!meal) return
+  selectedDay.value = meal.date
+  openDetail(meal)
+  void router.replace({ path: '/essen', query: {} })
+}
+
+watch(() => route.query.meal, () => {
+  if (loaded.value) openQueryMeal()
+})
 
 async function openEdit() {
   if (!activeMeal.value) return
@@ -201,11 +228,11 @@ async function addIngredient(title: string) {
       body: {
         category: 'essen',
         title,
-        mealId: activeMeal.value.id,
-        scope: 'gruppe',
+        mealIds: [activeMeal.value.id],
       },
     })
     meals.value = await api<MealCardMeal[]>('/api/meals')
+    await refreshCatalog()
   }
   catch (error) {
     toast.error(errorText(error))
@@ -215,11 +242,32 @@ async function addIngredient(title: string) {
   }
 }
 
-async function removeIngredient(id: string) {
+async function linkIngredient(itemId: string) {
+  if (!activeMeal.value) return
   ingredientPending.value = true
   try {
-    await api(`/api/items/${id}`, { method: 'DELETE' })
-    meals.value = await api<MealCardMeal[]>('/api/meals')
+    meals.value = await api<MealCardMeal[]>(`/api/meals/${activeMeal.value.id}/items`, {
+      method: 'POST',
+      body: { itemId },
+    })
+    await refreshCatalog()
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
+  finally {
+    ingredientPending.value = false
+  }
+}
+
+async function unlinkIngredient(itemId: string) {
+  if (!activeMeal.value) return
+  ingredientPending.value = true
+  try {
+    meals.value = await api<MealCardMeal[]>(`/api/meals/${activeMeal.value.id}/items/${itemId}`, {
+      method: 'DELETE',
+    })
+    await refreshCatalog()
   }
   catch (error) {
     toast.error(errorText(error))
@@ -425,13 +473,15 @@ function addSlotLabel(day: string, slot: MealSlot) {
     <MealDetailDialog
       v-model:open="detailOpen"
       :meal="activeMeal"
+      :catalog="catalog"
       :user="user"
       :cooking="activeMeal ? cooking(activeMeal) : false"
       :pending="activeMeal ? isPending(activeMeal.id) : false"
       :ingredient-pending="ingredientPending"
       @toggle-cook="activeMeal && toggleCook(activeMeal)"
       @add-ingredient="addIngredient"
-      @remove-ingredient="removeIngredient"
+      @link-ingredient="linkIngredient"
+      @unlink-ingredient="unlinkIngredient"
       @edit="openEdit"
       @remove="removeMeal"
     />

@@ -8,6 +8,20 @@
       "when": 1796643337575,
       "tag": "0000_typical_eternity",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796645826996,
+      "tag": "0001_glorious_reptil",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796646010169,
+      "tag": "0002_supreme_serpent_society",
+      "breakpoints": true
     }
   ]
 }

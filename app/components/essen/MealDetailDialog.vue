@@ -5,6 +5,7 @@ import {
   formatTripDay,
   isItemDone,
   slotLabels,
+  type ItemView,
   type PublicUser,
 } from '~~/shared/trip'
 import type { MealCardMeal } from './MealCard.vue'
@@ -13,6 +14,7 @@ const open = defineModel<boolean>('open', { default: false })
 
 const props = defineProps<{
   meal: MealCardMeal | null
+  catalog: ItemView[]
   user: PublicUser | null
   cooking: boolean
   pending?: boolean
@@ -22,7 +24,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggleCook: []
   addIngredient: [title: string]
-  removeIngredient: [id: string]
+  linkIngredient: [itemId: string]
+  unlinkIngredient: [itemId: string]
   edit: []
   remove: []
 }>()
@@ -41,15 +44,37 @@ const subtitle = computed(() => {
   return `${formatTripDay(props.meal.date)} · ${slotLabels[props.meal.slot]}`
 })
 
-function canRemoveItem(createdById: string | undefined) {
-  if (!props.user) return false
-  return props.user.isAdmin || createdById === props.user.id
+const suggestions = computed(() => {
+  const query = ingredient.value.trim().toLowerCase()
+  if (!query || !props.meal) return []
+  const linked = new Set(props.meal.items.map(item => item.id))
+  return props.catalog
+    .filter(item => !linked.has(item.id) && item.title.toLowerCase().includes(query))
+    .slice(0, 5)
+})
+
+function otherMealsLabel(item: ItemView) {
+  if (!props.meal) return null
+  const others = item.meals.filter(meal => meal.id !== props.meal!.id)
+  if (!others.length) return null
+  return `auch: ${others.map(meal => meal.title).join(', ')}`
+}
+
+function suggestionHint(item: ItemView) {
+  if (!item.meals.length) return null
+  return `auch bei ${item.meals.map(meal => meal.title).join(', ')}`
 }
 
 function submitIngredient() {
   const value = ingredient.value.trim()
   if (!value || props.ingredientPending) return
   emit('addIngredient', value)
+  ingredient.value = ''
+}
+
+function pickSuggestion(itemId: string) {
+  if (props.ingredientPending) return
+  emit('linkIngredient', itemId)
   ingredient.value = ''
 }
 
@@ -125,14 +150,19 @@ watch(open, (value) => {
             <li
               v-for="item in meal.items"
               :key="item.id"
-              class="flex items-center gap-2 px-3 py-2 text-sm"
+              class="flex items-start gap-2 px-3 py-2 text-sm"
             >
-              <span
-                class="min-w-0 flex-1"
-                :class="isItemDone(item) ? 'text-muted-foreground line-through' : ''"
-              >
-                {{ item.title }}
-              </span>
+              <div class="min-w-0 flex-1">
+                <p :class="isItemDone(item) ? 'text-muted-foreground line-through' : ''">
+                  {{ item.title }}
+                </p>
+                <p
+                  v-if="otherMealsLabel(item)"
+                  class="text-xs text-muted-foreground"
+                >
+                  {{ otherMealsLabel(item) }}
+                </p>
+              </div>
               <PersonBadge
                 v-if="item.claimedBy"
                 small
@@ -140,13 +170,12 @@ watch(open, (value) => {
                 :name="item.claimedBy.displayName"
               />
               <Button
-                v-if="canRemoveItem(item.createdBy?.id)"
                 size="icon-xs"
                 variant="ghost"
                 type="button"
-                aria-label="Zutat entfernen"
+                aria-label="Aus Mahlzeit entfernen"
                 :disabled="ingredientPending"
-                @click="emit('removeIngredient', item.id)"
+                @click="emit('unlinkIngredient', item.id)"
               >
                 <X />
               </Button>
@@ -159,26 +188,53 @@ watch(open, (value) => {
             Noch keine Zutaten.
           </p>
 
-          <form
-            class="flex gap-2"
-            @submit.prevent="submitIngredient"
-          >
-            <Input
-              v-model="ingredient"
-              maxlength="160"
-              placeholder="Zutat hinzufügen"
-              :disabled="ingredientPending"
-            />
-            <Button
-              size="icon-sm"
-              type="submit"
-              variant="outline"
-              aria-label="Zutat hinzufügen"
-              :disabled="ingredientPending || !ingredient.trim()"
+          <div class="space-y-1.5">
+            <form
+              class="flex gap-2"
+              @submit.prevent="submitIngredient"
             >
-              <Plus />
-            </Button>
-          </form>
+              <Input
+                v-model="ingredient"
+                maxlength="160"
+                placeholder="Zutat hinzufügen"
+                :disabled="ingredientPending"
+                autocomplete="off"
+              />
+              <Button
+                size="icon-sm"
+                type="submit"
+                variant="outline"
+                aria-label="Zutat hinzufügen"
+                :disabled="ingredientPending || !ingredient.trim()"
+              >
+                <Plus />
+              </Button>
+            </form>
+            <ul
+              v-if="suggestions.length"
+              class="overflow-hidden rounded-lg border"
+            >
+              <li
+                v-for="item in suggestions"
+                :key="item.id"
+              >
+                <button
+                  type="button"
+                  class="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted/60"
+                  :disabled="ingredientPending"
+                  @click="pickSuggestion(item.id)"
+                >
+                  <span>{{ item.title }}</span>
+                  <span
+                    v-if="suggestionHint(item)"
+                    class="text-xs text-muted-foreground"
+                  >
+                    {{ suggestionHint(item) }}
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </div>
           <p class="text-xs text-muted-foreground">
             Landet auf der
             <NuxtLink
@@ -299,14 +355,19 @@ watch(open, (value) => {
             <li
               v-for="item in meal.items"
               :key="item.id"
-              class="flex items-center gap-2 px-3 py-2.5 text-sm"
+              class="flex items-start gap-2 px-3 py-2.5 text-sm"
             >
-              <span
-                class="min-w-0 flex-1"
-                :class="isItemDone(item) ? 'text-muted-foreground line-through' : ''"
-              >
-                {{ item.title }}
-              </span>
+              <div class="min-w-0 flex-1">
+                <p :class="isItemDone(item) ? 'text-muted-foreground line-through' : ''">
+                  {{ item.title }}
+                </p>
+                <p
+                  v-if="otherMealsLabel(item)"
+                  class="text-xs text-muted-foreground"
+                >
+                  {{ otherMealsLabel(item) }}
+                </p>
+              </div>
               <PersonBadge
                 v-if="item.claimedBy"
                 small
@@ -314,13 +375,12 @@ watch(open, (value) => {
                 :name="item.claimedBy.displayName"
               />
               <Button
-                v-if="canRemoveItem(item.createdBy?.id)"
                 size="icon-sm"
                 variant="ghost"
                 type="button"
-                aria-label="Zutat entfernen"
+                aria-label="Aus Mahlzeit entfernen"
                 :disabled="ingredientPending"
-                @click="emit('removeIngredient', item.id)"
+                @click="emit('unlinkIngredient', item.id)"
               >
                 <X />
               </Button>
@@ -333,27 +393,54 @@ watch(open, (value) => {
             Noch keine Zutaten.
           </p>
 
-          <form
-            class="flex gap-2"
-            @submit.prevent="submitIngredient"
-          >
-            <Input
-              v-model="ingredient"
-              maxlength="160"
-              placeholder="Zutat hinzufügen"
-              class="h-10"
-              :disabled="ingredientPending"
-            />
-            <Button
-              size="icon"
-              type="submit"
-              variant="outline"
-              aria-label="Zutat hinzufügen"
-              :disabled="ingredientPending || !ingredient.trim()"
+          <div class="space-y-1.5">
+            <form
+              class="flex gap-2"
+              @submit.prevent="submitIngredient"
             >
-              <Plus />
-            </Button>
-          </form>
+              <Input
+                v-model="ingredient"
+                maxlength="160"
+                placeholder="Zutat hinzufügen"
+                class="h-10"
+                :disabled="ingredientPending"
+                autocomplete="off"
+              />
+              <Button
+                size="icon"
+                type="submit"
+                variant="outline"
+                aria-label="Zutat hinzufügen"
+                :disabled="ingredientPending || !ingredient.trim()"
+              >
+                <Plus />
+              </Button>
+            </form>
+            <ul
+              v-if="suggestions.length"
+              class="overflow-hidden rounded-lg border"
+            >
+              <li
+                v-for="item in suggestions"
+                :key="item.id"
+              >
+                <button
+                  type="button"
+                  class="flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-sm hover:bg-muted/60"
+                  :disabled="ingredientPending"
+                  @click="pickSuggestion(item.id)"
+                >
+                  <span>{{ item.title }}</span>
+                  <span
+                    v-if="suggestionHint(item)"
+                    class="text-xs text-muted-foreground"
+                  >
+                    {{ suggestionHint(item) }}
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </div>
           <p class="text-xs text-muted-foreground">
             Landet auf der
             <NuxtLink

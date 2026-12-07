@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChefHat, ShoppingBasket } from '@lucide/vue'
+import { ChefHat, Link2, ShoppingBasket } from '@lucide/vue'
 import { isItemDone, type ItemView, type MealSlot, type PublicUser } from '~~/shared/trip'
 
 export type MealCardMeal = {
@@ -32,6 +32,8 @@ const itemSummary = computed(() => {
   if (open === 0) return `${total} Zutaten`
   return `${total} Zutaten · ${open} offen`
 })
+const previewItems = computed(() => props.meal.items.slice(0, 3))
+const previewRest = computed(() => Math.max(0, props.meal.items.length - previewItems.value.length))
 </script>
 
 <template>
@@ -51,6 +53,26 @@ const itemSummary = computed(() => {
       class="mt-1 line-clamp-2 text-muted-foreground"
     >
       {{ meal.note }}
+    </p>
+    <p
+      v-if="previewItems.length"
+      class="mt-1 line-clamp-2 text-xs text-muted-foreground"
+    >
+      <template
+        v-for="(item, index) in previewItems"
+        :key="item.id"
+      >
+        <span class="inline-flex items-center gap-0.5">
+          {{ item.title }}
+          <Link2
+            v-if="item.meals.length > 1"
+            class="size-3 shrink-0 opacity-70"
+            aria-hidden="true"
+          />
+        </span>
+        <span v-if="index < previewItems.length - 1">, </span>
+      </template>
+      <span v-if="previewRest"> +{{ previewRest }}</span>
     </p>
 
     <div class="mt-2 flex min-h-6 flex-wrap items-center gap-1.5">

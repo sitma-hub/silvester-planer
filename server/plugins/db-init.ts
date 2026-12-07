@@ -25,7 +25,7 @@ export default defineNitroPlugin(async () => {
     await migrate(db, { migrationsFolder: `${process.cwd()}/drizzle` })
     await db.insert(tripInfo).values({
       id: 1,
-      title: 'Silvester',
+      title: 'Silvester 2027',
       startDate: '2026-12-30',
       endDate: '2027-01-03',
     }).onConflictDoNothing({ target: tripInfo.id })

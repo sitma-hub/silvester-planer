@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { api } from '~/lib/api'
+import { Copy, MapPin } from '@lucide/vue'
 import { toast } from 'vue-sonner'
+import { api } from '~/lib/api'
 import { errorText } from '~/lib/errors'
+import { formatTripDay } from '~~/shared/trip'
 
 useHead({ title: 'Infos' })
 
@@ -23,6 +25,7 @@ const user = useAuthUser()
 const trip = ref<Trip | null>(null)
 const editing = ref(false)
 const form = ref<Trip | null>(null)
+const saving = ref(false)
 
 async function load() {
   trip.value = await api<Trip>('/api/trip')
@@ -30,6 +33,10 @@ async function load() {
 }
 
 useLiveRefresh(load)
+
+const mapsHref = computed(() => safeUrl(trip.value?.mapsUrl ?? ''))
+const hasPlace = computed(() => !!trip.value?.address.trim() || !!mapsHref.value)
+const hasWifi = computed(() => !!trip.value?.wifiName.trim() || !!trip.value?.wifiPassword.trim())
 
 function safeUrl(url: string) {
   try {
@@ -42,13 +49,25 @@ function safeUrl(url: string) {
   return ''
 }
 
+function startEdit() {
+  if (!trip.value) return
+  form.value = { ...trip.value }
+  editing.value = true
+}
+
+function cancel() {
+  if (trip.value) form.value = { ...trip.value }
+  editing.value = false
+}
+
 async function copy(value: string) {
   await navigator.clipboard.writeText(value)
   toast.success('Kopiert')
 }
 
 async function save() {
-  if (!form.value) return
+  if (!form.value || saving.value) return
+  saving.value = true
   try {
     trip.value = await api<Trip>('/api/trip', { method: 'PATCH', body: form.value })
     form.value = { ...trip.value }
@@ -58,62 +77,199 @@ async function save() {
   catch (error) {
     toast.error(errorText(error))
   }
+  finally {
+    saving.value = false
+  }
 }
 </script>
 
 <template>
-  <div v-if="trip && form" class="mx-auto max-w-2xl space-y-5">
+  <div v-if="trip && form" class="mx-auto max-w-2xl space-y-4">
     <div class="flex items-center justify-between gap-3">
       <h1 class="font-heading text-3xl">
-        {{ trip.title }}
+        {{ editing ? 'Bearbeiten' : trip.title }}
       </h1>
-      <Button v-if="user?.isAdmin" variant="outline" type="button" @click="editing = !editing">
-        {{ editing ? 'Ansehen' : 'Bearbeiten' }}
+      <Button v-if="user?.isAdmin && !editing" variant="outline" type="button" @click="startEdit">
+        Bearbeiten
       </Button>
     </div>
 
-    <form v-if="editing" class="space-y-3" @submit.prevent="save">
-      <Input v-model="form.title" required maxlength="80" />
-      <div class="grid grid-cols-2 gap-2">
-        <Input v-model="form.startDate" type="date" required />
-        <Input v-model="form.endDate" type="date" required />
-        <Input v-model="form.checkIn" required placeholder="15:00" />
-        <Input v-model="form.checkOut" required placeholder="11:00" />
+    <form v-if="editing" class="space-y-5" @submit.prevent="save">
+      <div class="space-y-1.5">
+        <Label for="trip-title">Titel</Label>
+        <Input id="trip-title" v-model="form.title" required maxlength="80" />
       </div>
-      <Textarea v-model="form.address" rows="3" placeholder="Adresse" />
-      <Input v-model="form.mapsUrl" placeholder="https://" />
-      <Input v-model="form.wifiName" placeholder="WLAN" />
-      <Input v-model="form.wifiPassword" placeholder="WLAN-Passwort" />
-      <Textarea v-model="form.houseRules" rows="4" placeholder="Hausregeln" />
-      <Textarea v-model="form.notes" rows="4" placeholder="Notizen" />
-      <Button type="submit">
-        Speichern
-      </Button>
-    </form>
 
-    <div v-else class="space-y-4 text-sm">
-      <p>{{ trip.startDate }} {{ trip.checkIn }} – {{ trip.endDate }} {{ trip.checkOut }}</p>
-      <p v-if="trip.address" class="whitespace-pre-wrap">
-        {{ trip.address }}
-      </p>
-      <p v-if="safeUrl(trip.mapsUrl)">
-        <a class="text-primary underline" :href="safeUrl(trip.mapsUrl)" rel="noreferrer">Karte</a>
-      </p>
-      <div v-if="trip.wifiName || trip.wifiPassword" class="space-y-2">
-        <p>WLAN: {{ trip.wifiName }}</p>
-        <p v-if="trip.wifiPassword">
-          {{ trip.wifiPassword }}
-        </p>
-        <Button v-if="trip.wifiPassword" size="sm" variant="outline" type="button" @click="copy(trip.wifiPassword)">
-          Passwort kopieren
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <Label for="trip-start">Anreise</Label>
+          <Input id="trip-start" v-model="form.startDate" type="date" required />
+          <Input v-model="form.checkIn" type="time" required aria-label="Anreise Uhrzeit" />
+        </div>
+        <div class="space-y-1.5">
+          <Label for="trip-end">Abreise</Label>
+          <Input id="trip-end" v-model="form.endDate" type="date" required />
+          <Input v-model="form.checkOut" type="time" required aria-label="Abreise Uhrzeit" />
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <Label for="trip-address">Adresse</Label>
+        <Textarea id="trip-address" v-model="form.address" rows="3" maxlength="500" />
+      </div>
+      <div class="space-y-1.5">
+        <Label for="trip-maps">Karte</Label>
+        <Input id="trip-maps" v-model="form.mapsUrl" type="url" maxlength="500" placeholder="https://" />
+      </div>
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1.5">
+          <Label for="trip-wifi">WLAN</Label>
+          <Input id="trip-wifi" v-model="form.wifiName" maxlength="80" />
+        </div>
+        <div class="space-y-1.5">
+          <Label for="trip-wifi-password">Passwort</Label>
+          <Input id="trip-wifi-password" v-model="form.wifiPassword" maxlength="80" />
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <Label for="trip-rules">Hausregeln</Label>
+        <Textarea id="trip-rules" v-model="form.houseRules" rows="4" maxlength="4000" />
+      </div>
+      <div class="space-y-1.5">
+        <Label for="trip-notes">Notizen</Label>
+        <Textarea id="trip-notes" v-model="form.notes" rows="4" maxlength="4000" />
+      </div>
+
+      <div class="flex gap-2">
+        <Button type="submit" :disabled="saving">
+          Speichern
+        </Button>
+        <Button type="button" variant="outline" :disabled="saving" @click="cancel">
+          Abbrechen
         </Button>
       </div>
-      <p v-if="trip.houseRules" class="whitespace-pre-wrap">
-        {{ trip.houseRules }}
-      </p>
-      <p v-if="trip.notes" class="whitespace-pre-wrap">
-        {{ trip.notes }}
-      </p>
-    </div>
+    </form>
+
+    <template v-else>
+      <section class="grid grid-cols-2 overflow-hidden rounded-xl border bg-card">
+        <div class="p-4">
+          <p class="text-sm text-muted-foreground">
+            Anreise
+          </p>
+          <p class="mt-1 font-heading text-2xl">
+            {{ formatTripDay(trip.startDate) }}
+          </p>
+          <p class="mt-1 text-sm">
+            {{ trip.checkIn }}
+          </p>
+        </div>
+        <div class="border-l p-4">
+          <p class="text-sm text-muted-foreground">
+            Abreise
+          </p>
+          <p class="mt-1 font-heading text-2xl">
+            {{ formatTripDay(trip.endDate) }}
+          </p>
+          <p class="mt-1 text-sm">
+            {{ trip.checkOut }}
+          </p>
+        </div>
+      </section>
+
+      <section v-if="hasPlace || user?.isAdmin" class="rounded-xl border bg-card p-4">
+        <h2 class="font-heading text-lg">
+          Adresse
+        </h2>
+        <p v-if="trip.address.trim()" class="mt-2 whitespace-pre-wrap text-sm">
+          {{ trip.address }}
+        </p>
+        <p v-else class="mt-2 text-sm text-muted-foreground">
+          Noch leer
+        </p>
+        <div v-if="mapsHref || trip.address.trim()" class="mt-3 flex flex-wrap gap-2">
+          <Button
+            v-if="mapsHref"
+            as="a"
+            :href="mapsHref"
+            target="_blank"
+            rel="noreferrer"
+            size="sm"
+            variant="outline"
+          >
+            <MapPin class="size-4" />
+            Karte
+          </Button>
+          <Button
+            v-if="trip.address.trim()"
+            size="sm"
+            variant="outline"
+            type="button"
+            @click="copy(trip.address)"
+          >
+            <Copy class="size-4" />
+            Kopieren
+          </Button>
+        </div>
+      </section>
+
+      <section v-if="hasWifi || user?.isAdmin" class="rounded-xl border bg-card p-4">
+        <h2 class="font-heading text-lg">
+          WLAN
+        </h2>
+        <p v-if="!hasWifi" class="mt-2 text-sm text-muted-foreground">
+          Noch leer
+        </p>
+        <div v-else class="mt-3 space-y-3">
+          <div v-if="trip.wifiName.trim()" class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm text-muted-foreground">
+                Name
+              </p>
+              <p class="truncate">
+                {{ trip.wifiName }}
+              </p>
+            </div>
+            <Button size="sm" variant="outline" type="button" @click="copy(trip.wifiName)">
+              <Copy class="size-4" />
+              Kopieren
+            </Button>
+          </div>
+          <div v-if="trip.wifiPassword.trim()" class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm text-muted-foreground">
+                Passwort
+              </p>
+              <p class="truncate font-mono">
+                {{ trip.wifiPassword }}
+              </p>
+            </div>
+            <Button size="sm" variant="outline" type="button" @click="copy(trip.wifiPassword)">
+              <Copy class="size-4" />
+              Kopieren
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="trip.houseRules.trim()" class="rounded-xl border bg-card p-4">
+        <h2 class="font-heading text-lg">
+          Hausregeln
+        </h2>
+        <p class="mt-2 whitespace-pre-wrap text-sm">
+          {{ trip.houseRules }}
+        </p>
+      </section>
+
+      <section v-if="trip.notes.trim()" class="rounded-xl border bg-card p-4">
+        <h2 class="font-heading text-lg">
+          Notizen
+        </h2>
+        <p class="mt-2 whitespace-pre-wrap text-sm">
+          {{ trip.notes }}
+        </p>
+      </section>
+    </template>
   </div>
 </template>

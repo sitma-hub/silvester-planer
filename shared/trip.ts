@@ -1,9 +1,6 @@
 export const itemCategories = ['essen', 'getraenke', 'spiele', 'haushalt', 'sonstiges'] as const
 export type ItemCategory = typeof itemCategories[number]
 
-export const itemScopes = ['gruppe', 'jeder'] as const
-export type ItemScope = typeof itemScopes[number]
-
 export const itemStatuses = ['offen', 'zugesagt', 'erledigt', 'vorhanden'] as const
 export type ItemStatus = typeof itemStatuses[number]
 
@@ -32,7 +29,26 @@ export const statusLabels: Record<ItemStatus, string> = {
   vorhanden: 'Schon da',
 }
 
-export const avatarEmojis = ['😀', '😎', '🥳', '🦊', '🐻', '🐼', '🐧', '🐸', '🌟', '🔥', '🎄', '🥂'] as const
+export const avatarEmojis = [
+  '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂',
+  '🙂', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘',
+  '😋', '😜', '🤪', '🤗', '🤔', '😎', '🤓', '🥳',
+  '😏', '😌', '😴', '🤤', '🤠', '🧐', '😳', '🥺',
+  '😤', '🤯', '😈', '👻', '💩', '🤡', '👽', '🤖',
+  '🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼',
+  '🐨', '🐯', '🦁', '🐮', '🐷', '🐸', '🐵', '🐔',
+  '🐧', '🐦', '🐤', '🦆', '🦉', '🐺', '🦄', '🐝',
+  '🦋', '🐢', '🐍', '🦖', '🐙', '🐠', '🐬', '🐳',
+  '🍏', '🍎', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓',
+  '🍒', '🍑', '🍍', '🥝', '🥑', '🍔', '🍕', '🌮',
+  '🍣', '🍜', '🍦', '🍩', '🍪', '🎂', '🍫', '🍿',
+  '☕', '🍵', '🍺', '🍻', '🥂', '🍾', '🍷', '🍸',
+  '🎉', '🎊', '🎈', '🎁', '🎄', '🎅', '☃️', '❄️',
+  '🔥', '🌟', '⭐', '✨', '💫', '🌈', '🌙', '☀️',
+  '🌸', '🌻', '🍀', '💎', '👑', '⚽', '🏀', '🎯',
+  '🎮', '🎲', '🧩', '🎸', '🎤', '🎧', '📚', '✈️',
+  '🚗', '🚲', '🏔️', '🏕️', '🏖️', '🚀', '💡', '🎵',
+] as const
 
 export type PublicUser = {
   id: string
@@ -42,9 +58,11 @@ export type PublicUser = {
   isAdmin: boolean
 }
 
-export type ItemCheckRef = {
-  itemId: string
-  userId: string
+export type ItemMealRef = {
+  id: string
+  title: string
+  date: string
+  slot: MealSlot
 }
 
 export type ItemView = {
@@ -53,20 +71,16 @@ export type ItemView = {
   title: string
   quantity: string | null
   note: string | null
-  scope: ItemScope
   status: ItemStatus
-  mealId: string | null
+  meals: ItemMealRef[]
   claimedBy: PublicUser | null
   createdBy: PublicUser | null
-  checkedByMe: boolean
   createdAt: string
   updatedAt: string
 }
 
-export function isItemDone(item: Pick<ItemView, 'status' | 'scope' | 'claimedBy' | 'checkedByMe'>): boolean {
-  if (item.status === 'vorhanden' || item.status === 'erledigt') return true
-  if (item.scope === 'gruppe') return item.status === 'zugesagt' || !!item.claimedBy
-  return item.checkedByMe
+export function isItemDone(item: Pick<ItemView, 'status' | 'claimedBy'>) {
+  return item.status !== 'offen' || !!item.claimedBy
 }
 
 export function tripDays(start: string, end: string): string[] {
@@ -91,6 +105,18 @@ export function formatTripDay(isoDate: string): string {
     month: 'short',
     timeZone: 'UTC',
   }).format(date)
+}
+
+export function formatTripRange(startDate: string, endDate: string): string {
+  const start = new Date(`${startDate}T00:00:00Z`)
+  const end = new Date(`${endDate}T00:00:00Z`)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return ''
+  const dayMonth = new Intl.DateTimeFormat('de-DE', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+  return `${dayMonth.format(start)} – ${dayMonth.format(end)}`
 }
 
 export function berlinToday(now = new Date()): string {

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { itemChecks, items } from '../../db/schema'
+import { items } from '../../db/schema'
 import { assertOwnerOrAdmin, requireUser } from '../../utils/auth'
 import { useDb } from '../../utils/db'
 import { listItemsForUser } from '../../utils/queries'
@@ -18,7 +18,6 @@ export default defineEventHandler(async (event) => {
   const statusOnly = Object.keys(body).every(key => key === 'status')
   if (!statusOnly) assertOwnerOrAdmin(user, existing.createdBy)
 
-  const nextScope = body.scope ?? existing.scope
   const nextStatus = body.status ?? existing.status
   const patch: Partial<typeof items.$inferInsert> = {
     updatedAt: new Date(),
@@ -27,16 +26,10 @@ export default defineEventHandler(async (event) => {
   if (body.title) patch.title = body.title
   if (body.quantity !== undefined) patch.quantity = body.quantity || null
   if (body.note !== undefined) patch.note = body.note || null
-  if (body.scope) patch.scope = body.scope
-  if (body.mealId !== undefined) patch.mealId = body.mealId
   if (body.status) patch.status = body.status
 
-  if (nextStatus === 'vorhanden' || nextStatus === 'offen' || nextScope === 'jeder') {
+  if (nextStatus === 'vorhanden' || nextStatus === 'offen') {
     patch.claimedBy = null
-    if (nextStatus === 'zugesagt') patch.status = 'offen'
-  }
-  if (nextScope === 'gruppe' && existing.scope === 'jeder') {
-    await db.delete(itemChecks).where(eq(itemChecks.itemId, id))
   }
 
   await db.update(items).set(patch).where(eq(items.id, id))

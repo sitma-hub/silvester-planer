@@ -14,7 +14,6 @@ import {
 } from 'drizzle-orm/pg-core'
 
 export const itemCategoryEnum = pgEnum('item_category', ['essen', 'getraenke', 'spiele', 'haushalt', 'sonstiges'])
-export const itemScopeEnum = pgEnum('item_scope', ['gruppe', 'jeder'])
 export const itemStatusEnum = pgEnum('item_status', ['offen', 'zugesagt', 'erledigt', 'vorhanden'])
 export const mealSlotEnum = pgEnum('meal_slot', ['fruehstueck', 'mittag', 'abend', 'snack'])
 
@@ -101,21 +100,18 @@ export const items = pgTable('items', {
   title: varchar('title', { length: 160 }).notNull(),
   quantity: varchar('quantity', { length: 40 }),
   note: varchar('note', { length: 500 }),
-  scope: itemScopeEnum('scope').notNull().default('gruppe'),
   status: itemStatusEnum('status').notNull().default('offen'),
   claimedBy: uuid('claimed_by').references(() => users.id, { onDelete: 'set null' }),
-  mealId: uuid('meal_id').references(() => meals.id, { onDelete: 'set null' }),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 })
 
-export const itemChecks = pgTable('item_checks', {
+export const itemMeals = pgTable('item_meals', {
   itemId: uuid('item_id').notNull().references(() => items.id, { onDelete: 'cascade' }),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  mealId: uuid('meal_id').notNull().references(() => meals.id, { onDelete: 'cascade' }),
 }, table => [
-  primaryKey({ columns: [table.itemId, table.userId] }),
+  primaryKey({ columns: [table.itemId, table.mealId] }),
 ])
 
 export const polls = pgTable('polls', {

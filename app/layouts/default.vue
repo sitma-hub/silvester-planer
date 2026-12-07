@@ -32,7 +32,7 @@ async function logout() {
     <header class="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
       <div class="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
         <p class="truncate font-heading text-lg">
-          {{ trip?.title || 'Silvester' }}
+          {{ trip?.title || 'Silvester 2027' }}
         </p>
         <div class="flex items-center gap-1">
           <ThemeToggle />

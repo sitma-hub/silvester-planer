@@ -141,7 +141,7 @@ async function shareLink() {
           <p class="text-sm font-medium">
             Bild
           </p>
-          <div class="grid grid-cols-4 gap-2 sm:grid-cols-6">
+          <div class="grid max-h-72 grid-cols-4 gap-2 overflow-y-auto p-1 sm:grid-cols-6">
             <button
               v-for="emoji in avatarEmojis"
               :key="emoji"

@@ -1,4 +1,4 @@
-import { itemCategories, berlinToday, isItemDone } from '../../shared/trip'
+import { itemCategories, isItemDone } from '../../shared/trip'
 import { requireUser } from '../utils/auth'
 import { useDb } from '../utils/db'
 import { getTripRow, listItemsForUser, listMeals, listPolls } from '../utils/queries'
@@ -10,10 +10,12 @@ export default defineEventHandler(async (event) => {
   const items = await listItemsForUser(db, user.id)
   const meals = await listMeals(db, user.id)
   const polls = await listPolls(db)
-  const today = berlinToday()
+  const openPolls = polls.filter(poll => !poll.closed)
+  const pollsToVote = openPolls.filter(poll =>
+    !poll.options.some(option => option.votes.some(vote => vote.id === user.id)),
+  )
 
   return {
-    today,
     categories: itemCategories.map(category => {
       const group = items.filter(item => item.category === category)
       return {
@@ -22,15 +24,29 @@ export default defineEventHandler(async (event) => {
         done: group.filter(item => isItemDone(item)).length,
       }
     }),
-    myClaims: items.filter(item => item.claimedBy?.id === user.id && item.status !== 'erledigt' && item.status !== 'vorhanden'),
-    todayMeals: meals.filter(meal => meal.date === today),
-    openPolls: polls.filter(poll => !poll.closed).slice(0, 3),
+    pollsToVote: pollsToVote.map(poll => ({ id: poll.id, question: poll.question })),
+    openPollCount: openPolls.length,
+    items: {
+      total: items.length,
+      distributed: items.filter(item => isItemDone(item)).length,
+      open: items.filter(item => item.status === 'offen' && !item.claimedBy).length,
+    },
+    myOpenClaimCount: items.filter(item =>
+      item.claimedBy?.id === user.id
+      && item.status !== 'erledigt'
+      && item.status !== 'vorhanden',
+    ).length,
+    meals: {
+      total: meals.length,
+      withCook: meals.filter(meal => meal.cooks.length > 0).length,
+    },
     trip: trip
       ? {
           title: trip.title,
           startDate: trip.startDate,
           endDate: trip.endDate,
           checkIn: trip.checkIn,
+          address: trip.address,
         }
       : null,
   }
