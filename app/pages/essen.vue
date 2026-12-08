@@ -9,6 +9,7 @@ import MealDetailDialog from '~/components/essen/MealDetailDialog.vue'
 import MealFormDialog from '~/components/essen/MealFormDialog.vue'
 import type { MealCardMeal } from '~/components/essen/MealCard.vue'
 import {
+  allowedSlots,
   formatTripDay,
   mealSlots,
   slotLabels,
@@ -16,6 +17,7 @@ import {
   type ItemView,
   type MealSlot,
   type PublicUser,
+  type TripMealBounds,
 } from '~~/shared/trip'
 
 useHead({ title: 'Essen' })
@@ -27,7 +29,7 @@ const user = useAuthUser()
 const meals = ref<MealCardMeal[]>([])
 const catalog = ref<ItemView[]>([])
 const members = ref<PublicUser[]>([])
-const trip = ref<{ startDate: string, endDate: string } | null>(null)
+const trip = ref<TripMealBounds | null>(null)
 const loaded = ref(false)
 const pending = ref(new Set<string>())
 const ingredientPending = ref(false)
@@ -65,7 +67,7 @@ async function load() {
     const [mealRows, memberRows, tripRow, itemRows] = await Promise.all([
       api<MealCardMeal[]>('/api/meals'),
       api<PublicUser[]>('/api/members'),
-      api<{ startDate: string, endDate: string }>('/api/trip'),
+      api<TripMealBounds>('/api/trip'),
       api<ItemView[]>('/api/items'),
     ])
     meals.value = mealRows
@@ -91,6 +93,23 @@ function mealsFor(day: string, mealSlot: MealSlot) {
 
 function dayHasMeals(day: string) {
   return meals.value.some(meal => meal.date === day)
+}
+
+function slotsForDay(day: string): MealSlot[] {
+  if (!trip.value) return [...mealSlots]
+  return allowedSlots(day, trip.value)
+}
+
+function slotAllowed(day: string, slot: MealSlot) {
+  return slotsForDay(day).includes(slot)
+}
+
+function slotsForForm(day: string): MealSlot[] {
+  const allowed = slotsForDay(day)
+  if (editingMeal.value && editingMeal.value.date === day && !allowed.includes(editingMeal.value.slot)) {
+    return [...allowed, editingMeal.value.slot]
+  }
+  return allowed
 }
 
 function cooking(meal: MealCardMeal) {
@@ -123,9 +142,11 @@ async function run(action: () => Promise<MealCardMeal[]>, mealId?: string) {
 
 async function openCreate(date?: string, slot?: MealSlot) {
   editingMeal.value = null
+  const day = date || selectedDay.value || days.value[0] || ''
+  const allowed = day ? slotsForDay(day) : [...mealSlots]
   formDefaults.value = {
-    date: date || selectedDay.value || days.value[0],
-    slot: slot || 'abend',
+    date: day,
+    slot: slot && allowed.includes(slot) ? slot : (allowed[0] ?? 'abend'),
   }
   if (formOpen.value) formOpen.value = false
   await nextTick()
@@ -399,7 +420,10 @@ function addSlotLabel(day: string, slot: MealSlot) {
               v-for="day in days"
               :key="`${day}-${slot}`"
               class="flex min-h-28 flex-col gap-2 rounded-lg p-1"
-              :class="day === todayIso ? 'bg-accent/40' : ''"
+              :class="[
+                day === todayIso ? 'bg-accent/40' : '',
+                !slotAllowed(day, slot) ? 'opacity-40' : '',
+              ]"
             >
               <MealCard
                 v-for="meal in mealsFor(day, slot)"
@@ -411,6 +435,7 @@ function addSlotLabel(day: string, slot: MealSlot) {
                 @toggle-cook="toggleCook(meal)"
               />
               <button
+                v-if="slotAllowed(day, slot)"
                 type="button"
                 class="flex items-center justify-center gap-1 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 :class="mealsFor(day, slot).length ? 'min-h-9' : 'min-h-24 flex-1'"
@@ -447,6 +472,7 @@ function addSlotLabel(day: string, slot: MealSlot) {
             @toggle-cook="toggleCook(meal)"
           />
           <button
+            v-if="slotAllowed(selectedDay, slot)"
             type="button"
             class="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-border hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             :aria-label="addSlotLabel(selectedDay, slot)"
@@ -466,6 +492,7 @@ function addSlotLabel(day: string, slot: MealSlot) {
       :defaults="formDefaults"
       :meal="editingMeal"
       :saving="formSaving"
+      :allowed-slots-for="slotsForForm"
       @create="createMeal"
       @update="updateMeal"
     />

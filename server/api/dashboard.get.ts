@@ -1,4 +1,4 @@
-import { itemCategories, isItemDone } from '../../shared/trip'
+import { itemCategories, isItemDone, type ItemCategory } from '../../shared/trip'
 import { requireUser } from '../utils/auth'
 import { useDb } from '../utils/db'
 import { getTripRow, listItemsForUser, listMeals, listPolls } from '../utils/queries'
@@ -15,6 +15,17 @@ export default defineEventHandler(async (event) => {
     !poll.options.some(option => option.votes.some(vote => vote.id === user.id)),
   )
 
+  const myOpenClaims = items.filter(item =>
+    item.claimedBy?.id === user.id
+    && item.status !== 'erledigt'
+    && item.status !== 'vorhanden',
+  )
+  const openItems = items.filter(item => item.status === 'offen' && !item.claimedBy)
+
+  function firstCategory(rows: typeof items): ItemCategory | null {
+    return itemCategories.find(category => rows.some(item => item.category === category)) ?? null
+  }
+
   return {
     categories: itemCategories.map(category => {
       const group = items.filter(item => item.category === category)
@@ -29,13 +40,11 @@ export default defineEventHandler(async (event) => {
     items: {
       total: items.length,
       distributed: items.filter(item => isItemDone(item)).length,
-      open: items.filter(item => item.status === 'offen' && !item.claimedBy).length,
+      open: openItems.length,
     },
-    myOpenClaimCount: items.filter(item =>
-      item.claimedBy?.id === user.id
-      && item.status !== 'erledigt'
-      && item.status !== 'vorhanden',
-    ).length,
+    myOpenClaimCount: myOpenClaims.length,
+    myOpenClaimCategory: firstCategory(myOpenClaims),
+    openCategory: firstCategory(openItems),
     meals: {
       total: meals.length,
       withCook: meals.filter(meal => meal.cooks.length > 0).length,

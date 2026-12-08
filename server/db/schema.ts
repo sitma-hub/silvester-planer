@@ -3,6 +3,7 @@ import {
   boolean,
   date,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -12,6 +13,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core'
+import type { MealSlot } from '../../shared/trip'
 
 export const itemCategoryEnum = pgEnum('item_category', ['essen', 'getraenke', 'spiele', 'haushalt', 'sonstiges'])
 export const itemStatusEnum = pgEnum('item_status', ['offen', 'zugesagt', 'erledigt', 'vorhanden'])
@@ -68,6 +70,8 @@ export const tripInfo = pgTable('trip_info', {
   mapsUrl: text('maps_url').notNull().default(''),
   checkIn: varchar('check_in', { length: 8 }).notNull().default('15:00'),
   checkOut: varchar('check_out', { length: 8 }).notNull().default('11:00'),
+  arrivalSlots: jsonb('arrival_slots').$type<MealSlot[] | null>(),
+  departureSlots: jsonb('departure_slots').$type<MealSlot[] | null>(),
   wifiName: varchar('wifi_name', { length: 80 }).notNull().default(''),
   wifiPassword: varchar('wifi_password', { length: 80 }).notNull().default(''),
   houseRules: text('house_rules').notNull().default(''),
@@ -118,6 +122,7 @@ export const polls = pgTable('polls', {
   id: uuid('id').defaultRandom().primaryKey(),
   question: varchar('question', { length: 240 }).notNull(),
   multipleChoice: boolean('multiple_choice').notNull().default(false),
+  allowCustomOptions: boolean('allow_custom_options').notNull().default(false),
   closesAt: timestamp('closes_at', { withTimezone: true }),
   closedAt: timestamp('closed_at', { withTimezone: true }),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
@@ -129,6 +134,7 @@ export const pollOptions = pgTable('poll_options', {
   pollId: uuid('poll_id').notNull().references(() => polls.id, { onDelete: 'cascade' }),
   label: varchar('label', { length: 120 }).notNull(),
   position: integer('position').notNull().default(0),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
 })
 
 export const pollVotes = pgTable('poll_votes', {

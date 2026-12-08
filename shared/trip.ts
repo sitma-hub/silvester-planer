@@ -87,14 +87,68 @@ export function tripDays(start: string, end: string): string[] {
   const days: string[] = []
   const cursor = new Date(`${start}T00:00:00Z`)
   const last = new Date(`${end}T00:00:00Z`)
-  if (Number.isNaN(cursor.getTime()) || Number.isNaN(last.getTime()) || last <= cursor) {
+  if (Number.isNaN(cursor.getTime()) || Number.isNaN(last.getTime()) || last < cursor) {
     return [start]
   }
-  while (cursor < last && days.length < 21) {
+  while (cursor <= last && days.length < 21) {
     days.push(cursor.toISOString().slice(0, 10))
     cursor.setUTCDate(cursor.getUTCDate() + 1)
   }
   return days
+}
+
+function timeToMinutes(time: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time ?? '')
+  if (!match) return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+export function autoArrivalSlots(checkIn: string | null | undefined): MealSlot[] {
+  const minutes = timeToMinutes(checkIn)
+  if (minutes === null) return [...mealSlots]
+  const slots: MealSlot[] = []
+  if (minutes <= 9 * 60) slots.push('fruehstueck')
+  if (minutes <= 12 * 60) slots.push('mittag')
+  if (minutes <= 18 * 60) slots.push('abend')
+  slots.push('snack')
+  return slots
+}
+
+export function autoDepartureSlots(checkOut: string | null | undefined): MealSlot[] {
+  const minutes = timeToMinutes(checkOut)
+  if (minutes === null) return [...mealSlots]
+  const slots: MealSlot[] = []
+  if (minutes >= 10 * 60) slots.push('fruehstueck')
+  if (minutes >= 14 * 60) slots.push('mittag')
+  if (minutes >= 20 * 60) slots.push('abend')
+  slots.push('snack')
+  return slots
+}
+
+export type TripMealBounds = {
+  startDate: string
+  endDate: string
+  checkIn: string
+  checkOut: string
+  arrivalSlots?: MealSlot[] | null
+  departureSlots?: MealSlot[] | null
+}
+
+function intersectSlots(a: MealSlot[], b: MealSlot[]): MealSlot[] {
+  const allowed = new Set(b)
+  return a.filter(slot => allowed.has(slot))
+}
+
+export function allowedSlots(day: string, trip: TripMealBounds): MealSlot[] {
+  const arrival = trip.arrivalSlots ?? autoArrivalSlots(trip.checkIn)
+  const departure = trip.departureSlots ?? autoDepartureSlots(trip.checkOut)
+  if (trip.startDate === trip.endDate && day === trip.startDate) {
+    return intersectSlots(arrival, departure)
+  }
+  if (day === trip.startDate) return arrival
+  if (day === trip.endDate) return departure
+  if (day > trip.startDate && day < trip.endDate) return [...mealSlots]
+  return []
 }
 
 export function formatTripDay(isoDate: string): string {

@@ -26,11 +26,20 @@ type MealOption = {
 
 const user = useAuthUser()
 const route = useRoute()
-const initialCategory = itemCategories.includes(route.query.kategorie as ItemCategory)
-  ? (route.query.kategorie as ItemCategory)
-  : 'essen'
-const category = ref<ItemCategory>(initialCategory)
-const filter = ref<'offen' | 'meine' | 'alle'>('offen')
+
+type ListFilter = 'offen' | 'meine' | 'alle'
+const listFilters: ListFilter[] = ['offen', 'meine', 'alle']
+
+function categoryFromQuery(value: unknown): ItemCategory {
+  return itemCategories.includes(value as ItemCategory) ? (value as ItemCategory) : 'essen'
+}
+
+function filterFromQuery(value: unknown): ListFilter {
+  return listFilters.includes(value as ListFilter) ? (value as ListFilter) : 'offen'
+}
+
+const category = ref<ItemCategory>(categoryFromQuery(route.query.kategorie))
+const filter = ref<ListFilter>(filterFromQuery(route.query.filter))
 const items = ref<ItemView[]>([])
 const meals = ref<MealOption[]>([])
 const title = ref('')
@@ -39,6 +48,11 @@ const note = ref('')
 const selectedMealIds = ref<string[]>([])
 const seen = ref(false)
 const previousDone = ref<Record<string, number>>({})
+
+watch(() => route.query, (query) => {
+  category.value = categoryFromQuery(query.kategorie)
+  filter.value = filterFromQuery(query.filter)
+})
 
 const visible = computed(() => items.value.filter((item) => {
   if (item.category !== category.value) return false

@@ -27,6 +27,8 @@ type Dashboard = {
   openPollCount: number
   items: { total: number, distributed: number, open: number }
   myOpenClaimCount: number
+  myOpenClaimCategory: ItemCategory | null
+  openCategory: ItemCategory | null
   meals: { total: number, withCook: number }
   trip: {
     title: string
@@ -107,18 +109,22 @@ const tasks = computed(() => {
     })
   }
   if (data.value.myOpenClaimCount > 0) {
+    const claimsQuery = new URLSearchParams({ filter: 'meine' })
+    if (data.value.myOpenClaimCategory) claimsQuery.set('kategorie', data.value.myOpenClaimCategory)
     rows.push({
       key: 'claims',
-      to: '/listen',
+      to: `/listen?${claimsQuery.toString()}`,
       label: 'Mitbringen',
       count: data.value.myOpenClaimCount,
       icon: ShoppingBag,
     })
   }
   if (data.value.items.open > 0) {
+    const openQuery = new URLSearchParams({ filter: 'offen' })
+    if (data.value.openCategory) openQuery.set('kategorie', data.value.openCategory)
     rows.push({
       key: 'open',
-      to: '/listen',
+      to: `/listen?${openQuery.toString()}`,
       label: 'Noch offen',
       count: data.value.items.open,
       icon: CircleDashed,

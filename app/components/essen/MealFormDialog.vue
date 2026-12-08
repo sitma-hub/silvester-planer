@@ -17,6 +17,7 @@ const props = defineProps<{
   }
   meal?: MealCardMeal | null
   saving?: boolean
+  allowedSlotsFor?: (day: string) => MealSlot[]
 }>()
 
 const emit = defineEmits<{
@@ -30,23 +31,42 @@ const date = ref('')
 const slot = ref<MealSlot>('abend')
 const isEdit = computed(() => !!props.meal)
 
+const availableSlots = computed(() => {
+  if (!date.value) return [...mealSlots]
+  if (props.allowedSlotsFor) return props.allowedSlotsFor(date.value)
+  return [...mealSlots]
+})
+
+function pickSlot(preferred: MealSlot | undefined, day: string): MealSlot {
+  const allowed = props.allowedSlotsFor?.(day) ?? [...mealSlots]
+  if (preferred && allowed.includes(preferred)) return preferred
+  return allowed[0] ?? 'abend'
+}
+
 watch(open, (value) => {
   if (!value) return
   if (props.meal) {
     title.value = props.meal.title
     note.value = props.meal.note ?? ''
     date.value = props.meal.date
-    slot.value = props.meal.slot
+    slot.value = pickSlot(props.meal.slot, props.meal.date)
   }
   else {
     title.value = ''
     note.value = ''
     date.value = props.defaults?.date || props.days[0] || ''
-    slot.value = props.defaults?.slot || 'abend'
+    slot.value = pickSlot(props.defaults?.slot, date.value)
   }
   nextTick(() => {
     document.getElementById('meal-title')?.focus()
   })
+})
+
+watch(date, (day) => {
+  if (!day) return
+  if (!availableSlots.value.includes(slot.value)) {
+    slot.value = availableSlots.value[0] ?? 'abend'
+  }
 })
 
 function submit() {
@@ -122,7 +142,7 @@ function submit() {
               size="sm"
               class="h-10"
               :variant="slot === id ? 'secondary' : 'outline'"
-              :disabled="saving"
+              :disabled="saving || !availableSlots.includes(id)"
               @click="slot = id"
             >
               {{ slotLabels[id] }}
@@ -149,7 +169,7 @@ function submit() {
           >
             Abbrechen
           </Button>
-          <Button type="submit" :disabled="saving || !title.trim()">
+          <Button type="submit" :disabled="saving || !title.trim() || !availableSlots.length">
             {{ isEdit ? 'Speichern' : 'Hinzufügen' }}
           </Button>
         </DialogFooter>

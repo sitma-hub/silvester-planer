@@ -62,13 +62,23 @@ export const cookSchema = z.object({
 export const pollSchema = z.object({
   question: z.string().trim().min(1).max(240),
   multipleChoice: z.boolean().optional(),
+  allowCustomOptions: z.boolean().optional(),
   closesAt: z.iso.datetime().nullable().optional(),
-  options: z.array(z.string().trim().min(1).max(120)).min(2).max(12),
+  options: z.array(z.string().trim().min(1).max(120)).max(12),
+}).refine(
+  value => (value.allowCustomOptions ? true : value.options.length >= 2),
+  { message: 'Mindestens zwei Antworten', path: ['options'] },
+)
+
+export const pollOptionSchema = z.object({
+  label: z.string().trim().min(1).max(120),
 })
 
 export const voteSchema = z.object({
-  optionIds: z.array(z.uuid()).max(12),
+  optionIds: z.array(z.uuid()).max(40),
 })
+
+export const mealSlotsSchema = z.array(z.enum(mealSlots)).nullable()
 
 export const tripPatchSchema = z.object({
   title: z.string().trim().min(1).max(80),
@@ -78,6 +88,8 @@ export const tripPatchSchema = z.object({
   mapsUrl: z.string().trim().max(500),
   checkIn: timeSchema,
   checkOut: timeSchema,
+  arrivalSlots: mealSlotsSchema,
+  departureSlots: mealSlotsSchema,
   wifiName: z.string().trim().max(80),
   wifiPassword: z.string().trim().max(80),
   houseRules: z.string().trim().max(4000),

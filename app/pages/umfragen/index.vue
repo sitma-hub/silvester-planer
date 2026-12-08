@@ -10,7 +10,9 @@ type Poll = {
   id: string
   question: string
   multipleChoice: boolean
+  allowCustomOptions: boolean
   closed: boolean
+  voterCount: number
   options: { id: string, label: string, votes: PublicUser[] }[]
 }
 
@@ -18,6 +20,7 @@ const polls = ref<Poll[]>([])
 const question = ref('')
 const options = ref('Ja\nNein')
 const multiple = ref(false)
+const allowCustom = ref(false)
 
 async function load() {
   polls.value = await api<Poll[]>('/api/polls')
@@ -25,8 +28,8 @@ async function load() {
 
 useLiveRefresh(load)
 
-function total(poll: Poll) {
-  return poll.options.reduce((sum, option) => sum + option.votes.length, 0)
+function stimmenLabel(count: number) {
+  return count === 1 ? '1 Stimme' : `${count} Stimmen`
 }
 
 async function createPoll() {
@@ -34,11 +37,17 @@ async function createPoll() {
   try {
     polls.value = await api('/api/polls', {
       method: 'POST',
-      body: { question: question.value, multipleChoice: multiple.value, options: labels },
+      body: {
+        question: question.value,
+        multipleChoice: multiple.value,
+        allowCustomOptions: allowCustom.value,
+        options: labels,
+      },
     })
     question.value = ''
     options.value = 'Ja\nNein'
     multiple.value = false
+    allowCustom.value = false
   }
   catch (error) {
     toast.error(errorText(error))
@@ -53,10 +62,19 @@ async function createPoll() {
     </h1>
     <form class="space-y-2 rounded-lg border p-3" @submit.prevent="createPoll">
       <Input v-model="question" required maxlength="240" placeholder="Frage" />
-      <Textarea v-model="options" rows="4" placeholder="Eine Antwort pro Zeile" />
+      <Textarea
+        v-model="options"
+        rows="4"
+        :placeholder="allowCustom ? 'Antworten (optional, eine pro Zeile)' : 'Eine Antwort pro Zeile'"
+        :required="!allowCustom"
+      />
       <label class="flex items-center gap-2 text-sm">
         <input v-model="multiple" type="checkbox" class="size-4">
         Mehrere Antworten
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input v-model="allowCustom" type="checkbox" class="size-4">
+        Eigene Antworten erlauben
       </label>
       <Button type="submit">
         Umfrage anlegen
@@ -68,7 +86,7 @@ async function createPoll() {
           {{ poll.question }}
         </NuxtLink>
         <p class="text-sm text-muted-foreground">
-          {{ total(poll) }} Stimmen
+          {{ stimmenLabel(poll.voterCount) }}
           <span v-if="poll.closed"> · geschlossen</span>
         </p>
       </li>

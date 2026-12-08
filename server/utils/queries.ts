@@ -1,7 +1,7 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import type { ItemCategory, ItemMealRef, ItemView, MealSlot, PublicUser } from '../../shared/trip'
 import { itemMeals, items, mealCooks, meals, pollOptions, pollVotes, polls, tripInfo, users } from '../db/schema'
-import { useDb } from './db'
+import type { useDb } from './db'
 import { toPublicUser } from './session'
 
 type Db = ReturnType<typeof useDb>
@@ -89,6 +89,7 @@ export async function listMeals(db: Db, userId: string): Promise<MealView[]> {
 export type PollOptionView = {
   id: string
   label: string
+  createdBy: PublicUser | null
   votes: PublicUser[]
 }
 
@@ -96,9 +97,11 @@ export type PollView = {
   id: string
   question: string
   multipleChoice: boolean
+  allowCustomOptions: boolean
   closesAt: string | null
   closedAt: string | null
   createdBy: string | null
+  voterCount: number
   options: PollOptionView[]
   closed: boolean
 }
@@ -113,26 +116,35 @@ export async function listPolls(db: Db): Promise<PollView[]> {
   const pollRows = await db.select().from(polls).orderBy(asc(polls.createdAt))
   const optionRows = await db.select().from(pollOptions).orderBy(asc(pollOptions.position))
   const voteRows = await db.select().from(pollVotes)
-  const people = await loadUsers(db, voteRows.map(row => row.userId))
-  return pollRows.map(poll => ({
-    id: poll.id,
-    question: poll.question,
-    multipleChoice: poll.multipleChoice,
-    closesAt: poll.closesAt?.toISOString() ?? null,
-    closedAt: poll.closedAt?.toISOString() ?? null,
-    createdBy: poll.createdBy,
-    closed: pollIsClosed(poll),
-    options: optionRows
-      .filter(option => option.pollId === poll.id)
-      .map(option => ({
-        id: option.id,
-        label: option.label,
-        votes: voteRows
-          .filter(vote => vote.optionId === option.id)
-          .map(vote => people.get(vote.userId))
-          .filter((user): user is PublicUser => !!user),
-      })),
-  }))
+  const people = await loadUsers(db, [
+    ...voteRows.map(row => row.userId),
+    ...optionRows.map(row => row.createdBy),
+  ])
+  return pollRows.map(poll => {
+    const pollVotesForPoll = voteRows.filter(vote => vote.pollId === poll.id)
+    return {
+      id: poll.id,
+      question: poll.question,
+      multipleChoice: poll.multipleChoice,
+      allowCustomOptions: poll.allowCustomOptions,
+      closesAt: poll.closesAt?.toISOString() ?? null,
+      closedAt: poll.closedAt?.toISOString() ?? null,
+      createdBy: poll.createdBy,
+      voterCount: new Set(pollVotesForPoll.map(vote => vote.userId)).size,
+      closed: pollIsClosed(poll),
+      options: optionRows
+        .filter(option => option.pollId === poll.id)
+        .map(option => ({
+          id: option.id,
+          label: option.label,
+          createdBy: option.createdBy ? people.get(option.createdBy) ?? null : null,
+          votes: pollVotesForPoll
+            .filter(vote => vote.optionId === option.id)
+            .map(vote => people.get(vote.userId))
+            .filter((user): user is PublicUser => !!user),
+        })),
+    }
+  })
 }
 
 export async function getTripRow(db: Db) {

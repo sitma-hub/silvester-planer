@@ -16,6 +16,8 @@ export default defineEventHandler(async (event) => {
     mapsUrl: row.mapsUrl,
     checkIn: row.checkIn,
     checkOut: row.checkOut,
+    arrivalSlots: row.arrivalSlots ?? null,
+    departureSlots: row.departureSlots ?? null,
     wifiName: row.wifiName,
     wifiPassword: row.wifiPassword,
     houseRules: row.houseRules,

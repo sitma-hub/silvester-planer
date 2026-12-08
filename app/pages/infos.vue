@@ -3,7 +3,14 @@ import { Copy, MapPin } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { api } from '~/lib/api'
 import { errorText } from '~/lib/errors'
-import { formatTripDay } from '~~/shared/trip'
+import {
+  autoArrivalSlots,
+  autoDepartureSlots,
+  formatTripDay,
+  mealSlots,
+  slotLabels,
+  type MealSlot,
+} from '~~/shared/trip'
 
 useHead({ title: 'Infos' })
 
@@ -15,6 +22,8 @@ type Trip = {
   mapsUrl: string
   checkIn: string
   checkOut: string
+  arrivalSlots: MealSlot[] | null
+  departureSlots: MealSlot[] | null
   wifiName: string
   wifiPassword: string
   houseRules: string
@@ -65,6 +74,36 @@ async function copy(value: string) {
   toast.success('Kopiert')
 }
 
+function setArrivalAuto(checked: boolean) {
+  if (!form.value) return
+  form.value.arrivalSlots = checked ? null : [...autoArrivalSlots(form.value.checkIn)]
+}
+
+function setDepartureAuto(checked: boolean) {
+  if (!form.value) return
+  form.value.departureSlots = checked ? null : [...autoDepartureSlots(form.value.checkOut)]
+}
+
+function toggleSlot(kind: 'arrival' | 'departure', slot: MealSlot, checked: boolean) {
+  if (!form.value) return
+  const key = kind === 'arrival' ? 'arrivalSlots' : 'departureSlots'
+  const current = form.value[key] ?? (
+    kind === 'arrival'
+      ? autoArrivalSlots(form.value.checkIn)
+      : autoDepartureSlots(form.value.checkOut)
+  )
+  const next = checked
+    ? [...new Set([...current, slot])]
+    : current.filter(entry => entry !== slot)
+  form.value[key] = mealSlots.filter(id => next.includes(id))
+}
+
+function hasSlot(kind: 'arrival' | 'departure', slot: MealSlot) {
+  if (!form.value) return false
+  const slots = kind === 'arrival' ? form.value.arrivalSlots : form.value.departureSlots
+  return (slots ?? []).includes(slot)
+}
+
 async function save() {
   if (!form.value || saving.value) return
   saving.value = true
@@ -110,6 +149,79 @@ async function save() {
           <Label for="trip-end">Abreise</Label>
           <Input id="trip-end" v-model="form.endDate" type="date" required />
           <Input v-model="form.checkOut" type="time" required aria-label="Abreise Uhrzeit" />
+        </div>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="space-y-2 rounded-lg border p-3">
+          <p class="text-sm font-medium">
+            Mahlzeiten Anreisetag
+          </p>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="size-4"
+              :checked="form.arrivalSlots === null"
+              @change="setArrivalAuto(($event.target as HTMLInputElement).checked)"
+            >
+            Automatisch
+          </label>
+          <div
+            v-if="form.arrivalSlots !== null"
+            class="grid grid-cols-2 gap-1.5"
+          >
+            <Button
+              v-for="slot in mealSlots"
+              :key="`arrival-${slot}`"
+              type="button"
+              size="sm"
+              :variant="hasSlot('arrival', slot) ? 'secondary' : 'outline'"
+              @click="toggleSlot('arrival', slot, !hasSlot('arrival', slot))"
+            >
+              {{ slotLabels[slot] }}
+            </Button>
+          </div>
+          <p
+            v-else
+            class="text-xs text-muted-foreground"
+          >
+            {{ autoArrivalSlots(form.checkIn).map(slot => slotLabels[slot]).join(', ') }}
+          </p>
+        </div>
+        <div class="space-y-2 rounded-lg border p-3">
+          <p class="text-sm font-medium">
+            Mahlzeiten Abreisetag
+          </p>
+          <label class="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="size-4"
+              :checked="form.departureSlots === null"
+              @change="setDepartureAuto(($event.target as HTMLInputElement).checked)"
+            >
+            Automatisch
+          </label>
+          <div
+            v-if="form.departureSlots !== null"
+            class="grid grid-cols-2 gap-1.5"
+          >
+            <Button
+              v-for="slot in mealSlots"
+              :key="`departure-${slot}`"
+              type="button"
+              size="sm"
+              :variant="hasSlot('departure', slot) ? 'secondary' : 'outline'"
+              @click="toggleSlot('departure', slot, !hasSlot('departure', slot))"
+            >
+              {{ slotLabels[slot] }}
+            </Button>
+          </div>
+          <p
+            v-else
+            class="text-xs text-muted-foreground"
+          >
+            {{ autoDepartureSlots(form.checkOut).map(slot => slotLabels[slot]).join(', ') }}
+          </p>
         </div>
       </div>
 
