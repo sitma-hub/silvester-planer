@@ -12,6 +12,7 @@ type Poll = {
   question: string
   multipleChoice: boolean
   closed: boolean
+  closedAt: string | null
   createdBy: string | null
   options: { id: string, label: string, votes: PublicUser[] }[]
 }
@@ -70,16 +71,38 @@ async function vote(optionId: string) {
 
 async function closePoll() {
   if (!poll.value) return
-  const url = `/api/polls/${poll.value.id}/close`
-  const rows = await api<Poll[]>(url, { method: 'POST' })
-  poll.value = rows.find(entry => entry.id === route.params.id) ?? null
+  try {
+    const url = `/api/polls/${poll.value.id}/close`
+    const rows = await api<Poll[]>(url, { method: 'POST' })
+    poll.value = rows.find(entry => entry.id === route.params.id) ?? null
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
+}
+
+async function reopenPoll() {
+  if (!poll.value) return
+  try {
+    const url = `/api/polls/${poll.value.id}/reopen`
+    const rows = await api<Poll[]>(url, { method: 'POST' })
+    poll.value = rows.find(entry => entry.id === route.params.id) ?? null
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
 }
 
 async function removePoll() {
   if (!poll.value) return
-  const url = `/api/polls/${poll.value.id}`
-  await api(url, { method: 'DELETE' })
-  await navigateTo('/umfragen')
+  try {
+    const url = `/api/polls/${poll.value.id}`
+    await api(url, { method: 'DELETE' })
+    await navigateTo('/umfragen')
+  }
+  catch (error) {
+    toast.error(errorText(error))
+  }
 }
 </script>
 
@@ -120,12 +143,51 @@ async function removePoll() {
       </li>
     </ul>
     <div v-if="user?.isAdmin || poll.createdBy === user?.id" class="flex gap-2">
-      <Button v-if="!poll.closed" variant="outline" type="button" @click="closePoll">
-        Schließen
+      <AlertDialog v-if="!poll.closed">
+        <AlertDialogTrigger as-child>
+          <Button variant="outline" type="button">
+            Schließen
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Umfrage schließen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Danach kann niemand mehr abstimmen.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction @click="closePoll">
+              Schließen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <Button v-else-if="poll.closedAt" variant="outline" type="button" @click="reopenPoll">
+        Wieder öffnen
       </Button>
-      <Button variant="destructive" type="button" @click="removePoll">
-        Löschen
-      </Button>
+      <AlertDialog>
+        <AlertDialogTrigger as-child>
+          <Button variant="destructive" type="button">
+            Löschen
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Umfrage löschen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Frage und Stimmen sind danach weg.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction @click="removePoll">
+              Löschen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   </div>
   <p v-else class="text-sm text-muted-foreground">
