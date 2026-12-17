@@ -30,7 +30,7 @@ pnpm invite -- --admin --label Orga
 
 With the dev stack running: `make dev-invite ARGS="--admin --label Orga"`.
 
-The command prints an 8-character code and a URL. Codes last 48 hours. Admin invites are single-use; group invites from Mitglieder are unlimited for 48 hours. After registering, the person gets a reusable personal link that lasts 30 days.
+The command prints an 8-character code and a URL. Codes last 48 hours. In production they last through the end of 31.12.2026 (Europe/Berlin). On production startup, codes that were not revoked are moved to that deadline, including ones that already expired. Admin invites are single-use; group invites from Mitglieder are unlimited until that same deadline. After registering, the person gets a reusable personal link that lasts 30 days.
 
 ## Tests
 

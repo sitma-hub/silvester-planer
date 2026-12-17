@@ -21,6 +21,8 @@ services:
       - .env
     environment:
       NODE_ENV: production
+      # Invite codes stay valid through the end of this Berlin calendar day.
+      NUXT_SIGNUP_UNTIL: '2026-12-31'
     networks:
       - internal
 
@@ -30,6 +32,8 @@ services:
     container_name: silvester-planer-migrate
     env_file:
       - .env
+    environment:
+      NUXT_SIGNUP_UNTIL: '2026-12-31'
 
 networks:
   internal:

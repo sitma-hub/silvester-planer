@@ -35,11 +35,9 @@ const admin = process.argv.includes('--admin')
 const label = option('--label') || (admin ? 'Orga' : 'Gruppe')
 const maxUses = admin ? 1 : null
 const expiresOption = option('--expires')
-const expiresAt = expiresOption
-  ? new Date(expiresOption)
-  : new Date(Date.now() + 48 * 60 * 60 * 1000)
+const expiresAt = expiresOption ? new Date(expiresOption) : undefined
 
-if (Number.isNaN(expiresAt.getTime())) {
+if (expiresAt && Number.isNaN(expiresAt.getTime())) {
   console.error('Argumente ungültig')
   process.exit(1)
 }

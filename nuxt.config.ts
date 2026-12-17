@@ -47,6 +47,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     databaseUrl: '',
     sessionSecretPepper: '',
+    signupUntil: '',
     public: {
       appUrl: 'http://localhost:3020',
     },

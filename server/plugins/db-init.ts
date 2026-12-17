@@ -1,8 +1,10 @@
+import { and, isNull, lt } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/postgres-js/migrator'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import * as schema from '../db/schema'
-import { tripInfo } from '../db/schema'
+import { invites, tripInfo } from '../db/schema'
+import { configuredSignupDeadline } from '../utils/invites'
 
 export default defineNitroPlugin(async () => {
   // Prerender runs during `nuxt build` — no database host exists in the build container.
@@ -29,6 +31,18 @@ export default defineNitroPlugin(async () => {
       startDate: '2026-12-30',
       endDate: '2027-01-03',
     }).onConflictDoNothing({ target: tripInfo.id })
+    const signupDeadline = configuredSignupDeadline()
+    if (signupDeadline) {
+      const extended = await db.update(invites).set({
+        expiresAt: signupDeadline,
+      }).where(and(
+        isNull(invites.revokedAt),
+        lt(invites.expiresAt, signupDeadline),
+      )).returning({ id: invites.id })
+      if (extended.length > 0) {
+        console.info(`[db] Extended ${extended.length} invite(s) through ${signupDeadline.toISOString()}`)
+      }
+    }
     console.info('[db] Migrations applied')
   }
   catch (error) {
