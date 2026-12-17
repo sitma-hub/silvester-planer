@@ -14,6 +14,7 @@ import { api } from '~/lib/api'
 import { useIntervalFn } from '@vueuse/core'
 import {
   berlinDateTime,
+  categoryLabels,
   formatTripRange,
   type ItemCategory,
 } from '~~/shared/trip'
@@ -25,10 +26,8 @@ type Dashboard = {
   categories: { category: ItemCategory, total: number, done: number }[]
   pollsToVote: { id: string, question: string }[]
   openPollCount: number
-  items: { total: number, distributed: number, open: number }
-  myOpenClaimCount: number
-  myOpenClaimCategory: ItemCategory | null
-  openCategory: ItemCategory | null
+  items: { total: number, distributed: number }
+  myOpenClaims: { category: ItemCategory, count: number }[]
   meals: { total: number, withCook: number }
   trip: {
     title: string
@@ -87,6 +86,26 @@ const dateRange = computed(() => {
   return formatTripRange(data.value.trip.startDate, data.value.trip.endDate)
 })
 
+function rowsForCategories(
+  groups: { category: ItemCategory, count: number }[],
+  task: { key: string, filter: 'offen' | 'meine', label: string, icon: typeof Vote },
+) {
+  const named = groups.length > 1
+  return groups.map((group) => {
+    const query = new URLSearchParams({
+      filter: task.filter,
+      kategorie: group.category,
+    })
+    return {
+      key: `${task.key}-${group.category}`,
+      to: `/listen?${query.toString()}`,
+      label: named ? `${task.label} · ${categoryLabels[group.category]}` : task.label,
+      count: group.count,
+      icon: task.icon,
+    }
+  })
+}
+
 const tasks = computed(() => {
   if (!data.value) return []
   const rows: { key: string, to: string, label: string, count: number, icon: typeof Vote }[] = []
@@ -108,28 +127,22 @@ const tasks = computed(() => {
       icon: Vote,
     })
   }
-  if (data.value.myOpenClaimCount > 0) {
-    const claimsQuery = new URLSearchParams({ filter: 'meine' })
-    if (data.value.myOpenClaimCategory) claimsQuery.set('kategorie', data.value.myOpenClaimCategory)
-    rows.push({
-      key: 'claims',
-      to: `/listen?${claimsQuery.toString()}`,
-      label: 'Mitbringen',
-      count: data.value.myOpenClaimCount,
-      icon: ShoppingBag,
-    })
-  }
-  if (data.value.items.open > 0) {
-    const openQuery = new URLSearchParams({ filter: 'offen' })
-    if (data.value.openCategory) openQuery.set('kategorie', data.value.openCategory)
-    rows.push({
-      key: 'open',
-      to: `/listen?${openQuery.toString()}`,
-      label: 'Noch offen',
-      count: data.value.items.open,
-      icon: CircleDashed,
-    })
-  }
+  rows.push(...rowsForCategories(data.value.myOpenClaims, {
+    key: 'claims',
+    filter: 'meine',
+    label: 'Mitbringen',
+    icon: ShoppingBag,
+  }))
+  const openGroups = data.value.categories.flatMap((category) => {
+    const count = category.total - category.done
+    return count > 0 ? [{ category: category.category, count }] : []
+  })
+  rows.push(...rowsForCategories(openGroups, {
+    key: 'open',
+    filter: 'offen',
+    label: 'Noch offen',
+    icon: CircleDashed,
+  }))
   const mealsWithoutCook = data.value.meals.total - data.value.meals.withCook
   if (mealsWithoutCook > 0) {
     rows.push({

@@ -1,4 +1,4 @@
-import { itemCategories, isItemDone, type ItemCategory } from '../../shared/trip'
+import { isItemDone, isTripDay, itemCategories } from '../../shared/trip'
 import { requireUser } from '../utils/auth'
 import { useDb } from '../utils/db'
 import { getTripRow, listItemsForUser, listMeals, listPolls } from '../utils/queries'
@@ -15,16 +15,14 @@ export default defineEventHandler(async (event) => {
     !poll.options.some(option => option.votes.some(vote => vote.id === user.id)),
   )
 
-  const myOpenClaims = items.filter(item =>
+  const openClaims = items.filter(item =>
     item.claimedBy?.id === user.id
     && item.status !== 'erledigt'
     && item.status !== 'vorhanden',
   )
-  const openItems = items.filter(item => item.status === 'offen' && !item.claimedBy)
-
-  function firstCategory(rows: typeof items): ItemCategory | null {
-    return itemCategories.find(category => rows.some(item => item.category === category)) ?? null
-  }
+  const boardMeals = trip
+    ? meals.filter(meal => isTripDay(meal.date, trip.startDate, trip.endDate))
+    : meals
 
   return {
     categories: itemCategories.map(category => {
@@ -40,14 +38,14 @@ export default defineEventHandler(async (event) => {
     items: {
       total: items.length,
       distributed: items.filter(item => isItemDone(item)).length,
-      open: openItems.length,
     },
-    myOpenClaimCount: myOpenClaims.length,
-    myOpenClaimCategory: firstCategory(myOpenClaims),
-    openCategory: firstCategory(openItems),
+    myOpenClaims: itemCategories.flatMap((category) => {
+      const count = openClaims.filter(item => item.category === category).length
+      return count > 0 ? [{ category, count }] : []
+    }),
     meals: {
-      total: meals.length,
-      withCook: meals.filter(meal => meal.cooks.length > 0).length,
+      total: boardMeals.length,
+      withCook: boardMeals.filter(meal => meal.cooks.length > 0).length,
     },
     trip: trip
       ? {

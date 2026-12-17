@@ -11,6 +11,7 @@ import type { MealCardMeal } from '~/components/essen/MealCard.vue'
 import {
   allowedSlots,
   formatTripDay,
+  isTripDay,
   mealSlots,
   slotLabels,
   tripDays,
@@ -47,10 +48,16 @@ const diets = computed(() => members.value.filter(member => member.dietNotes))
 const todayIso = computed(() => new Date().toISOString().slice(0, 10))
 const activeMeal = computed(() => meals.value.find(meal => meal.id === activeMealId.value) ?? null)
 
+const countedMeals = computed(() => {
+  const bounds = trip.value
+  if (!bounds) return meals.value
+  return meals.value.filter(meal => isTripDay(meal.date, bounds.startDate, bounds.endDate))
+})
+
 const statusLine = computed(() => {
-  const total = meals.value.length
+  const total = countedMeals.value.length
   if (total === 0) return 'Noch nichts geplant'
-  const withoutCook = meals.value.filter(meal => meal.cooks.length === 0).length
+  const withoutCook = countedMeals.value.filter(meal => meal.cooks.length === 0).length
   const mealPart = total === 1 ? '1 Mahlzeit' : `${total} Mahlzeiten`
   if (withoutCook === 0) return mealPart
   const cookPart = withoutCook === 1 ? '1 ohne Koch' : `${withoutCook} ohne Koch`

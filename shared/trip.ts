@@ -97,6 +97,10 @@ export function tripDays(start: string, end: string): string[] {
   return days
 }
 
+export function isTripDay(date: string, startDate: string, endDate: string) {
+  return tripDays(startDate, endDate).includes(date)
+}
+
 function timeToMinutes(time: string | null | undefined): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(time ?? '')
   if (!match) return null
